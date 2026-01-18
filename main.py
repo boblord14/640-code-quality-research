@@ -6,7 +6,7 @@ import shutil
 from git import Repo
 
 from src import git_miner
-
+from src import db_utils
 
 def main(argv=None):
     argv = argv or sys.argv[1:]
@@ -20,6 +20,10 @@ def main(argv=None):
 
     tmp_dir = None
     repo_path = target
+
+    db_utils.exec_sql_file('data/schema.sql')
+
+
     try:
         # If given an owner/repo string and it's not a local path, clone it
         if "/" in target and not os.path.isdir(target):
