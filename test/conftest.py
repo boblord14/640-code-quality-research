@@ -3,6 +3,8 @@ import tempfile
 import pytest
 from git import Repo
 from src import db_utils
+from src.db_utils import exec_sql_file
+
 
 @pytest.fixture(scope="session", autouse=True)
 def ensure_schema():
@@ -28,3 +30,70 @@ def temp_git_repo():
         finally:
             # Make sure GitPython releases all file handles
             repo.close()
+
+@pytest.fixture
+def linear_two_commit():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Repo.init(tmp)
+        try:
+            with repo.config_writer() as cw:
+                cw.set_value('user', 'name', 'STRATA Student')
+                cw.set_value('user', 'email', 'student@example.com')
+
+            fpath = os.path.join(tmp, 'hello.txt')
+            with open(fpath, 'w') as f:
+                f.write('hello strata')
+            repo.index.add([fpath])
+            repo.index.commit('initial commit')
+
+            with open(fpath, 'a') as f:
+                f.write('\nnewline!')
+            repo.index.add([fpath])
+            repo.index.commit('followup commit')
+
+            yield tmp
+        finally:
+            # Make sure GitPython releases all file handles
+            repo.close()
+
+@pytest.fixture
+def complicated_multi_commit():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Repo.init(tmp)
+        try:
+            with repo.config_writer() as cw:
+                cw.set_value('user', 'name', 'STRATA Student')
+                cw.set_value('user', 'email', 'student@example.com')
+
+            fpath = os.path.join(tmp, 'hello.txt')
+            with open(fpath, 'w') as f:
+                f.write('hello strata')
+            repo.index.add([fpath])
+            repo.index.commit('initial commit')
+
+            with open(fpath, 'a') as f:
+                f.write('\nnewline!')
+            repo.index.add([fpath])
+
+            fpathNew = os.path.join(tmp, 'newFile.txt')
+            with open(fpathNew, 'w') as f:
+                f.write('new text file!')
+            repo.index.add([fpathNew])
+
+            repo.index.commit('new commit')
+
+            fpathRename = os.path.join(tmp, 'greetings.txt')
+            os.rename(fpath, fpathRename)
+            repo.index.remove(['hello.txt'])
+            repo.index.add([fpathRename])
+            repo.index.commit('rename commit')
+
+            yield tmp
+        finally:
+            # Make sure GitPython releases all file handles
+            repo.close()
+
+@pytest.fixture(autouse=True, scope="function")
+def clear_db_before_test():
+    exec_sql_file("data/schema.sql")
+    yield

@@ -6,46 +6,51 @@ import shutil
 from git import Repo
 
 from src import git_miner
-from src import db_utils
+from src.db_utils import exec_sql_file
 
-def main(argv=None):
+
+def main(argv=["boblord14/ds2-inventory-cleaner"]):
     argv = argv or sys.argv[1:]
     p = argparse.ArgumentParser(description="Clone a repository (or use local path) and run git_miner")
-    p.add_argument("repo", help="owner/repo (e.g. octocat/Hello-World) or local repo path")
+    p.add_argument("owner_repo", help="owner/repo (e.g. octocat/Hello-World) or local repo path")
     p.add_argument("--token", help="GitHub token (or set GITHUB_TOKEN) for private repo cloning")
+    p.add_argument("--max-commits", type=int, default=None, help="Stop after this many commits (optional)")
+    p.add_argument("--no-record-run", action="store_true", help="Do not write a run_log entry")
     args = p.parse_args(argv)
 
     token = args.token or os.environ.get("GITHUB_TOKEN")
-    target = args.repo
+    owner_repo = args.owner_repo
 
-    tmp_dir = None
-    repo_path = target
-
-    db_utils.exec_sql_file('data/schema.sql')
-
-
+    tmp_repo_dir = None
+    repo_path = owner_repo
     try:
         # If given an owner/repo string and it's not a local path, clone it
-        if "/" in target and not os.path.isdir(target):
-            tmp_dir = tempfile.mkdtemp(prefix="gitminer_")
+        if "/" in owner_repo and not os.path.isdir(owner_repo):
+            tmp_repo_dir = tempfile.mkdtemp(prefix="gitminer_")
             if token:
-                clone_url = f"https://{token}@github.com/{target}.git"
+                clone_url = f"https://{token}@github.com/{owner_repo}.git"
             else:
-                clone_url = f"https://github.com/{target}.git"
-            print(f"Cloning {target} into {tmp_dir}...")
-            Repo.clone_from(clone_url, tmp_dir)
-            repo_path = tmp_dir
+                clone_url = f"https://github.com/{owner_repo}.git"
+            print(f"Cloning {owner_repo} into {tmp_repo_dir}...")
+            Repo.clone_from(clone_url, tmp_repo_dir)
+            repo_path = tmp_repo_dir
 
-        print(f"Running mine_and_store on {repo_path}...")
-        info = git_miner.mine_and_store(repo_path)
-        print(f"Stored commit {info.get('hash')} by {info.get('author_name')} at {info.get('timestamp')}")
+        exec_sql_file("data/schema.sql")
+
+        print(f"Mining repository at {repo_path}...")
+        n = git_miner.mine_history(repo_path, max_commits=args.max_commits, record_run=(not args.no_record_run))
+        head = git_miner.extract_head_commit(repo_path)
+        print(f"Mined {n} commits; HEAD {head.get('hash')} by {head.get('author_name')} at {head.get('timestamp')}")
 
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)
         raise
     finally:
-        if tmp_dir:
-            shutil.rmtree(tmp_dir, ignore_errors=True)
+        if tmp_repo_dir:
+            try:
+                shutil.rmtree(tmp_repo_dir)
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":
