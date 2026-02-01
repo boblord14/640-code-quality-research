@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS commits (
     commit_hash TEXT NOT NULL,
     author_name TEXT NOT NULL,
     message TEXT NOT NULL,
-    commit_ts TIMESTAMP NOT NULL
+    commit_ts TIMESTAMPTZ NOT NULL
 );
 -- Ensure no duplicate commits by hash
 CREATE UNIQUE INDEX IF NOT EXISTS idx_commits_hash ON commits(commit_hash);
@@ -49,3 +49,60 @@ CREATE TABLE IF NOT EXISTS run_log (
     head_hash TEXT NOT NULL,
     commit_count INTEGER NOT NULL
 );
+
+-- Issues (DC2)
+CREATE TABLE IF NOT EXISTS issues (
+    id SERIAL PRIMARY KEY,
+    provider TEXT NOT NULL,                 -- e.g., 'github', 'gitlab'
+    repo TEXT NOT NULL,                     -- 'owner/repo' or 'group/project'
+    issue_number INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    author TEXT,
+    state TEXT NOT NULL,                    -- 'open', 'closed', etc.
+    created_at TIMESTAMPTZ NOT NULL,
+    closed_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_issue_identity ON issues(provider, repo, issue_number);
+
+-- Pull / Merge Requests (DC2)
+CREATE TABLE IF NOT EXISTS pull_requests (
+    id SERIAL PRIMARY KEY,
+    provider TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    pr_number INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    author TEXT,
+    state TEXT NOT NULL,                    -- 'open', 'closed', 'merged' (normalized, see notes in readme)
+    created_at TIMESTAMPTZ NOT NULL,
+    merged_at TIMESTAMPTZ,
+    closed_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pr_identity ON pull_requests(provider, repo, pr_number);
+
+-- CI Pipelines (DC2)
+CREATE TABLE IF NOT EXISTS ci_pipelines (
+    id SERIAL PRIMARY KEY,
+    provider TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    pipeline_id TEXT NOT NULL,              -- provider-visible id (string to handle big ints)
+    status TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ,
+    sha TEXT                                -- commit hash the pipeline ran for (if known)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pipeline_identity ON ci_pipelines(provider, repo, pipeline_id);
+
+-- CI Jobs (DC2)
+CREATE TABLE IF NOT EXISTS ci_jobs (
+    id SERIAL PRIMARY KEY,
+    provider TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    pipeline_id TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    name TEXT,
+    status TEXT,
+    started_at TIMESTAMPTZ,
+    finished_at TIMESTAMPTZ,
+    duration_seconds INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_job_identity ON ci_jobs(provider, repo, job_id);
