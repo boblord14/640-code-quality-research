@@ -4,12 +4,14 @@ import pytest
 from git import Repo
 from src import db_utils
 from src.db_utils import exec_sql_file
+from datetime import datetime, timezone, timedelta
 
 
 @pytest.fixture(scope="session", autouse=True)
 def ensure_schema():
     # Ensure the commits table exists before any tests run
     db_utils.exec_sql_file('data/schema.sql')
+
 
 @pytest.fixture
 def temp_git_repo():
@@ -30,6 +32,7 @@ def temp_git_repo():
         finally:
             # Make sure GitPython releases all file handles
             repo.close()
+
 
 @pytest.fixture
 def linear_two_commit():
@@ -55,6 +58,7 @@ def linear_two_commit():
         finally:
             # Make sure GitPython releases all file handles
             repo.close()
+
 
 @pytest.fixture
 def complicated_multi_commit():
@@ -93,7 +97,96 @@ def complicated_multi_commit():
             # Make sure GitPython releases all file handles
             repo.close()
 
+
 @pytest.fixture(autouse=True, scope="function")
 def clear_db_before_test():
     exec_sql_file("data/schema.sql")
     yield
+
+
+def getIssueArray():
+    issues = [
+        {
+            'number': 1,
+            'title': 'issue1',
+            'author': 'bob',
+            'state': 'open'
+        },
+        {
+            'number': 2,
+            'title': 'issue2',
+            'author': 'bobTheSecond',
+            'state': 'closed',
+            'closed_at': datetime.utcnow().isoformat()
+        }
+    ]
+    return issues
+
+
+def getPrArray():
+    PRs = [
+        {
+            'number': 10,
+            'title': 'pr1',
+            'author': 'bob',
+            'state': 'open',
+            'created_at': datetime.utcnow().isoformat()
+        },
+        {
+            'number': 11,
+            'title': 'pr2',
+            'author': 'bobTheSecond',
+            'state': 'closed',
+            'created_at': datetime.utcnow().isoformat(),
+            'merged_at': datetime.utcnow().isoformat(),
+            'closed_at': datetime.utcnow().isoformat()
+        }
+    ]
+    return PRs
+
+
+def getPipelineArray(commitHash):
+    timeRn = datetime.utcnow()
+    pipelines = [
+        {
+            'pipeline_id': 1001,
+            'status': 'success',
+            'sha': commitHash,
+            'created_at': (timeRn - timedelta(minutes=5)).isoformat(),
+            'updated_at': timeRn.isoformat()
+        }
+    ]
+    return pipelines
+
+
+def getJobsByPipelineArray(pipelineId):
+    timeRn = datetime.utcnow()
+    jobsByPipeline = {
+        '1001': [
+            {
+                'job_id': 2001,
+                'pipeline_id': pipelineId,
+                'name': 'build',
+                'started_at': (timeRn - timedelta(minutes=5)).isoformat(),
+                'finished_at': (timeRn - timedelta(minutes=3)).isoformat(),
+                'duration_seconds': 120
+            },
+            {
+                'job_id': 2002,
+                'pipeline_id': pipelineId,
+                'name': 'test',
+                'started_at': (timeRn - timedelta(minutes=3)).isoformat(),
+                'finished_at': timeRn.isoformat(),
+                'duration_seconds': 180
+            }
+        ]
+    }
+    return jobsByPipeline
+
+
+def getProvider():
+    return 'github'
+
+
+def getRepoString():
+    return 'acme/widgets'
