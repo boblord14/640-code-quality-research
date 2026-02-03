@@ -2,3 +2,4 @@ psycopg2-binary
 PyYAML
 GitPython
 pytest
+requests
