@@ -7,9 +7,11 @@ from git import Repo
 
 from src import git_miner
 from src.db_utils import exec_sql_file
+from src.git_ingest import ingest_issues, ingest_pull_requests, ingest_ci
+from src.git_ingest_helpers import collect_github_issues, collect_github_pulls, collect_github_actions_runs
 
 
-def main(argv=["boblord14/ds2-inventory-cleaner"]):
+def main(argv=["boblord14/Dark-Souls-2-SotFS-CT-Bob-Edition"]):
     argv = argv or sys.argv[1:]
     p = argparse.ArgumentParser(description="Clone a repository (or use local path) and run git_miner")
     p.add_argument("owner_repo", help="owner/repo (e.g. octocat/Hello-World) or local repo path")
@@ -41,6 +43,11 @@ def main(argv=["boblord14/ds2-inventory-cleaner"]):
         n = git_miner.mine_history(repo_path, max_commits=args.max_commits, record_run=(not args.no_record_run))
         head = git_miner.extract_head_commit(repo_path)
         print(f"Mined {n} commits; HEAD {head.get('hash')} by {head.get('author_name')} at {head.get('timestamp')}")
+
+        provider = "github"
+        ingest_issues(provider, owner_repo, collect_github_issues(owner_repo))
+        ingest_pull_requests(provider, owner_repo, collect_github_pulls(owner_repo))
+        ingest_ci(provider, owner_repo, collect_github_actions_runs(owner_repo))
 
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)

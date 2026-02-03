@@ -103,7 +103,7 @@ def collect_github_actions_runs(owner_repo: str, token: Optional[str] = None,
         data = fetch_json(url, headers=headers, params={})
         if not data:
             break
-        for r in data:
+        for r in data["workflow_runs"]:
             yield {
                 "pipeline_id": r["id"],
                 "status": r.get("conclusion") or r.get("status") or "unknown",
