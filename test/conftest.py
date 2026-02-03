@@ -110,13 +110,16 @@ def getIssueArray():
             'number': 1,
             'title': 'issue1',
             'author': 'bob',
-            'state': 'open'
+            'state': 'open',
+            'created_at': datetime.utcnow().isoformat(),
+            'closed_at': None
         },
         {
             'number': 2,
             'title': 'issue2',
             'author': 'bobTheSecond',
             'state': 'closed',
+            'created_at': datetime.utcnow().isoformat(),
             'closed_at': datetime.utcnow().isoformat()
         }
     ]
@@ -190,3 +193,17 @@ def getProvider():
 
 def getRepoString():
     return 'acme/widgets'
+
+
+def getTimeStampIssue():
+    issues = [
+        {
+            'number': 1,
+            'title': 'issu2',
+            'author': 'bob',
+            'state': 'closed',
+            'created_at': datetime.utcnow().isoformat(),
+            'closed_at': datetime.utcnow().isoformat()
+        }
+    ]
+    return issues

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Optional, Iterable, Dict, Any
-from git_ingest_helpers import *
+from src.git_ingest_helpers import *
 from src.db_utils import *
 
 
@@ -10,7 +10,7 @@ from src.db_utils import *
 
 def _normalize_timestamp_to_utc(value: Any) -> datetime:
     """Coerce timestamps to timezone-aware UTC datetime."""
-    if value is None:
+    if value is None or value is "":
         return None
     if isinstance(value, datetime):
         # If already datetime, ensure it's UTC-aware
@@ -65,7 +65,7 @@ def upsert_issue(provider: str, repo: str, issue: Dict[str, Any]) -> int:
     commitData = {"provider": provider, "repo": repo, "issue_number": issue["number"], "title": issue["title"],
                   "author": issue["author"], "state": issue["state"],
                   "created_at": _normalize_timestamp_to_utc(issue["created_at"]),
-                  "closed_at": _normalize_timestamp_to_utc(issue["closed_at"])}
+                  "closed_at": _normalize_timestamp_to_utc(issue.get("closed_at"))}
     returnData = exec_commit_returning("""INSERT INTO issues (provider, repo, issue_number, title, author, state,
                                                               created_at, closed_at)
                                           VALUES (%(provider)s, %(repo)s, %(issue_number)s, %(title)s, %(author)s,
@@ -115,9 +115,9 @@ def upsert_pull_request(provider: str, repo: str, pr: Dict[str, Any]) -> int:
     """
     commitData = {"provider": provider, "repo": repo, "pr_number": pr["number"], "title": pr["title"],
                   "author": pr["author"], "state": pr["state"],
-                  "created_at": _normalize_timestamp_to_utc(pr["created_at"]),
-                  "merged_at": _normalize_timestamp_to_utc(pr["merged_at"]),
-                  "closed_at": _normalize_timestamp_to_utc(pr["closed_at"])}
+                  "created_at": _normalize_timestamp_to_utc(pr.get("created_at")),
+                  "merged_at": _normalize_timestamp_to_utc(pr.get("merged_at")),
+                  "closed_at": _normalize_timestamp_to_utc(pr.get("closed_at"))}
     returnData = exec_commit_returning("""INSERT INTO pull_requests (provider, repo, pr_number, title, author, state,
                                                               created_at, merged_at, closed_at)
                                           VALUES (%(provider)s, %(repo)s, %(pr_number)s, %(title)s, %(author)s,
@@ -131,7 +131,7 @@ def upsert_pull_request(provider: str, repo: str, pr: Dict[str, Any]) -> int:
                                             RETURNING id""", commitData)
     if not returnData:
         return exec_get_one("""SELECT id
-                               FROM issues
+                               FROM pull_requests
                                WHERE provider = %s
                                  AND repo = %s
                                  AND pr_number = %s""",
@@ -190,7 +190,7 @@ def upsert_ci_pipeline(provider: str, repo: str, pipe: Dict[str, Any]) -> int:
         RETURNING id""", commitData)
     if not returnData:
         return exec_get_one("""SELECT id
-                               FROM issues
+                               FROM ci_pipelines
                                WHERE provider = %s
                                  AND repo = %s
                                  AND pipeline_id = %s""",
@@ -212,23 +212,22 @@ def upsert_ci_job(provider: str, repo: str, job: Dict[str, Any]) -> int:
     - Use RETURNING id; fallback SELECT if needed.
     """
     commitData = {"provider": provider, "repo": repo, "pipeline_id": str(job["pipeline_id"]), "job_id": job["job_id"],
-                  "name": job["name"], "status": job["status"],
+                  "name": job["name"], "status": job.get("status"),
                   "started_at": _normalize_timestamp_to_utc(job["started_at"]),
-                  "finished_at": _normalize_timestamp_to_utc(job["finished_at"]), "duration_seconds": job["duration_seconds"]}
+                  "finished_at": _normalize_timestamp_to_utc(job.get("finished_at")), "duration_seconds": job["duration_seconds"]}
     returnData = exec_commit_returning("""INSERT INTO ci_jobs (provider, repo, pipeline_id, job_id, name,
                                                                status, started_at, finished_at, duration_seconds)
                                           VALUES (%(provider)s, %(repo)s, %(pipeline_id)s, %(job_id)s, %(name)s,
                                                   %(status)s, %(started_at)s, %(finished_at)s, %(duration_seconds)s) ON CONFLICT 
                                                       (provider, repo, job_id) DO
-    UPDATE SET status=EXCLUDED.status,
-        started_at=LEAST(ci_jobs.started_at, EXCLUDED.started_at),
+    UPDATE SET started_at=LEAST(ci_jobs.started_at, EXCLUDED.started_at),
         status= COALESCE(EXCLUDED.status, ci_jobs.status),
         finished_at= COALESCE (EXCLUDED.finished_at, ci_jobs.finished_at),
         duration_seconds= COALESCE (EXCLUDED.duration_seconds, ci_jobs.duration_seconds)
         RETURNING id""", commitData)
     if not returnData:
         return exec_get_one("""SELECT id
-                               FROM issues
+                               FROM ci_jobs
                                WHERE provider = %s
                                  AND repo = %s
                                  AND job_id = %s""",
