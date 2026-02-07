@@ -18,3 +18,15 @@ field in the database and doesn't create a whole new entry or not update at all.
 it gets verified that it input properly. Then the same job but with the status set to `closed` this time instead. We verify
 that it is the only job with that ID present(idempotency/duplication check) and that the status is actually closed(that 
 it didn't just ignore the change)
+
+## New... Features(?):
+DI1 says it wants an updated readme about running the miner with the new features, so here goes- 
+
+It really isn't that deep, you run `ensure_columns()` to upgrade the DB schema to support them, then `clean_issues_db() 
+clean_prs_db() clean_commits_db()` to actually populate them. The regex work does the rest. 
+
+With that said, regex is my "I did not care for the godfather" moment in software. I do not enjoy writing it, I always
+forget how to write it no less than 5 minutes after closing it, and it's always a complete blight on my day whenever I
+need to shut up and write it anyways. ~~Actually it's maybe second to web dev for me I 
+really don't for that one either lol~~ I'm sure my code is good, and I very much actually tried on it, I just needed to 
+rant for a minute. 
