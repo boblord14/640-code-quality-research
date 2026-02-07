@@ -150,5 +150,29 @@ def split_commit_message(msg: Optional[str]) -> Dict[str, Any]:
     - Use a regex to match CC pattern: type(scope)!: subject
     - Remember to lowercase the type in output
     """
-    # TODO: Implement
-    pass
+    commitDict = {
+        "subject": "",
+        "body": "",
+        "type": None,
+        "scope": None,
+        "breaking": False,
+    }
+
+    if msg is None:
+        return commitDict
+
+    cleanedString = re.sub(r"\r\n", r"\n", msg)
+
+    stringBreakdown = re.match(r"^(?:(?P<type>\w+)(?:\((?P<scope>[^)]+)\))?(?P<breaking>!)?:\s+)?(?P<subject>[^\n]+)(?P<body>\n\n.*)?$", cleanedString, flags=re.DOTALL)
+
+    if stringBreakdown is None:
+        return commitDict
+
+    commitDict["type"] = stringBreakdown.group("type").lower() if stringBreakdown.group("type") is not None else None
+    commitDict["scope"] = stringBreakdown.group("scope")
+    commitDict["subject"] = stringBreakdown.group("subject")
+    commitDict["breaking"] = stringBreakdown.group("breaking") is not None
+    commitDict["body"] = stringBreakdown.group("body") if stringBreakdown.group("body") is not None else ""
+    return commitDict
+
+
