@@ -38,7 +38,7 @@ def clean_issues_db(limit: Optional[int] = None) -> int:
     if db_utils is None:
         return 0
     ensure_columns()
-    rows = db_utils.exec_query(
+    rows = db_utils.exec_get_all(
         "SELECT id, title, author FROM issues"
         + (f" LIMIT {int(limit)}" if limit else "")
         + ";"
@@ -73,7 +73,7 @@ def clean_prs_db(limit: Optional[int] = None) -> int:
     if db_utils is None:
         return 0
     ensure_columns()
-    rows = db_utils.exec_query(
+    rows = db_utils.exec_get_all(
         "SELECT id, title, author FROM pull_requests"
         + (f" LIMIT {int(limit)}" if limit else "")
         + ";"
@@ -108,7 +108,7 @@ def clean_commits_db(limit: Optional[int] = None) -> int:
     if db_utils is None:
         return 0
     ensure_columns()
-    rows = db_utils.exec_query(
+    rows = db_utils.exec_get_all(
         "SELECT id, message FROM commits"
         + (f" LIMIT {int(limit)}" if limit else "")
         + ";"
