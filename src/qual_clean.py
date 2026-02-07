@@ -87,8 +87,25 @@ def normalize_text(md: Optional[str]) -> str:
     - re.DOTALL makes . match newlines
     - re.MULTILINE makes ^ match line starts
     """
-    # TODO: Implement
-    pass
+    currentStringMod = md
+    if currentStringMod is None:
+        return ""
+
+    currentStringMod = re.sub(r"```(.*?\n)(.*?)```", r"<CODE>\n\2\n</CODE>", currentStringMod, flags=re.DOTALL)  # ```python\ncode\n``` style
+
+    currentStringMod = re.sub(r"`(.*?)`", r"<CODE>\1</CODE>", currentStringMod)  # `code` style
+
+    currentStringMod = re.sub(r"^(#+ )", "", currentStringMod, count=1)  # MD headers
+
+    currentStringMod = re.sub(r"\r\n", r"\n", currentStringMod)  # \\r \\n -> \\n style newlines
+
+    currentStringMod = re.sub(r"\r", r"\n", currentStringMod)  # \\r -> \\n style newlines
+
+    currentStringMod = re.sub(r"\s{2,}", r" ", currentStringMod)  # \\s\\s (2 or more times) -> \\s
+
+    currentStringMod = re.sub(r"[\x00-\x08\x0B-\x0C\x0E-\x1F]", r" ", currentStringMod)  # no more control chars
+
+    return currentStringMod
 
 
 # ---- Commit Message Parsing ----
