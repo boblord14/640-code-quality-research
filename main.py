@@ -5,11 +5,12 @@ import tempfile
 import shutil
 from git import Repo
 
-from src import git_miner
+from src import git_miner, db_utils
 from src.db_utils import exec_sql_file
 from src.git_ingest import ingest_issues, ingest_pull_requests, ingest_ci
 from src.git_ingest_helpers import collect_github_issues, collect_github_pulls, collect_github_actions_runs
 from src.qual_clean_helpers import ensure_columns, clean_issues_db, clean_prs_db, clean_commits_db
+from src import sampling_algorithms
 
 
 def main(argv=["boblord14/Dark-Souls-2-SotFS-CT-Bob-Edition", "--max-commits", "10"]):
@@ -54,6 +55,11 @@ def main(argv=["boblord14/Dark-Souls-2-SotFS-CT-Bob-Edition", "--max-commits", "
         clean_issues_db()
         clean_prs_db()
         clean_commits_db()
+
+        commitData = db_utils.exec_get_all("SELECT * FROM commits")
+        sampleData = sampling_algorithms.sample_systematic(commitData, 3, 222222)
+        for commit in sampleData:
+            print(commit)
 
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)
