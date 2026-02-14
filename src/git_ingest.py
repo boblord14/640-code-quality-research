@@ -10,7 +10,7 @@ from src.db_utils import *
 
 def _normalize_timestamp_to_utc(value: Any) -> datetime:
     """Coerce timestamps to timezone-aware UTC datetime."""
-    if value is None or value is "":
+    if value is None or value == "":
         return None
     if isinstance(value, datetime):
         # If already datetime, ensure it's UTC-aware

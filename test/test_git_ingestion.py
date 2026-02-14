@@ -75,7 +75,7 @@ def test_timestamp_insertion(linear_two_commit):
     issue = getTimeStampIssue()
     provider = getProvider()
     repo = getRepoString()
-    timestamp = datetime.utcnow()
+    timestamp = datetime.now(timezone.utc)
 
     issue[0]["closed_at"] = timestamp.isoformat()
     ingest_issues(provider, repo, issue)  # default test
