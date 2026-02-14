@@ -111,7 +111,7 @@ def getIssueArray():
             'title': 'issue1',
             'author': 'bob',
             'state': 'open',
-            'created_at': datetime.utcnow().isoformat(),
+            'created_at': datetime.now(timezone.utc).isoformat(),
             'closed_at': None
         },
         {
@@ -119,8 +119,8 @@ def getIssueArray():
             'title': 'issue2',
             'author': 'bobTheSecond',
             'state': 'closed',
-            'created_at': datetime.utcnow().isoformat(),
-            'closed_at': datetime.utcnow().isoformat()
+            'created_at': datetime.now(timezone.utc).isoformat(),
+            'closed_at': datetime.now(timezone.utc).isoformat()
         }
     ]
     return issues
@@ -133,23 +133,23 @@ def getPrArray():
             'title': 'pr1',
             'author': 'bob',
             'state': 'open',
-            'created_at': datetime.utcnow().isoformat()
+            'created_at': datetime.now(timezone.utc).isoformat()
         },
         {
             'number': 11,
             'title': 'pr2',
             'author': 'bobTheSecond',
             'state': 'closed',
-            'created_at': datetime.utcnow().isoformat(),
-            'merged_at': datetime.utcnow().isoformat(),
-            'closed_at': datetime.utcnow().isoformat()
+            'created_at': datetime.now(timezone.utc).isoformat(),
+            'merged_at': datetime.now(timezone.utc).isoformat(),
+            'closed_at': datetime.now(timezone.utc).isoformat()
         }
     ]
     return PRs
 
 
 def getPipelineArray(commitHash):
-    timeRn = datetime.utcnow()
+    timeRn = datetime.now(timezone.utc)
     pipelines = [
         {
             'pipeline_id': 1001,
@@ -163,7 +163,7 @@ def getPipelineArray(commitHash):
 
 
 def getJobsByPipelineArray(pipelineId):
-    timeRn = datetime.utcnow()
+    timeRn = datetime.now(timezone.utc)
     jobsByPipeline = {
         '1001': [
             {
@@ -202,8 +202,8 @@ def getTimeStampIssue():
             'title': 'issu2',
             'author': 'bob',
             'state': 'closed',
-            'created_at': datetime.utcnow().isoformat(),
-            'closed_at': datetime.utcnow().isoformat()
+            'created_at': datetime.now(timezone.utc).isoformat(),
+            'closed_at': datetime.now(timezone.utc).isoformat()
         }
     ]
     return issues
