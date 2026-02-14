@@ -56,8 +56,10 @@ def main(argv=["boblord14/Dark-Souls-2-SotFS-CT-Bob-Edition", "--max-commits", "
         clean_prs_db()
         clean_commits_db()
 
+        #  grab commit data, figure out how many commits we want, then pick that number of them(default args are a ton of commits but whatever)
         commitData = db_utils.exec_get_all("SELECT * FROM commits")
-        sampleData = sampling_algorithms.sample_systematic(commitData, 3, 222222)
+        popSize = sampling_algorithms.sample_size_proportion(len(commitData))
+        sampleData = sampling_algorithms.sample_systematic(commitData, len(commitData)//popSize, 222222)
         for commit in sampleData:
             print(commit)
 
