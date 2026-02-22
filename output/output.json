@@ -1,0 +1,13 @@
+[
+    {
+        "file_path": "loadCharacter.cpp",
+        "n_identifiers": 222,
+        "avg_identifier_length": 9.666666666666666,
+        "avg_tokens_per_identifier": 1.882882882882883,
+        "vocab_size": 193,
+        "vocab_diversity": 0.46172248803827753,
+        "pct_snake_case": 0.32882882882882886,
+        "pct_camel_case": 0.6576576576576577,
+        "pct_pascal_case": 0.013513513513513514
+    }
+]

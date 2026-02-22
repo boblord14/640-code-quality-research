@@ -3,17 +3,20 @@ import os
 import sys
 import tempfile
 import shutil
+import json
 from git import Repo
 
 from src import git_miner, db_utils
+from src.da1_identifiers import build_file_identifier_dataset
 from src.db_utils import exec_sql_file
 from src.git_ingest import ingest_issues, ingest_pull_requests, ingest_ci
 from src.git_ingest_helpers import collect_github_issues, collect_github_pulls, collect_github_actions_runs
 from src.qual_clean_helpers import ensure_columns, clean_issues_db, clean_prs_db, clean_commits_db
 from src import sampling_algorithms
+from src.srcml_runner import run_srcml_on_repo_file
 
 
-def main(argv=["boblord14/Dark-Souls-2-SotFS-CT-Bob-Edition", "--max-commits", "10"]):
+def main(argv=["boblord14/downscaling-optimization", "--max-commits", "10"]):
     argv = argv or sys.argv[1:]
     p = argparse.ArgumentParser(description="Clone a repository (or use local path) and run git_miner")
     p.add_argument("owner_repo", help="owner/repo (e.g. octocat/Hello-World) or local repo path")
@@ -62,6 +65,12 @@ def main(argv=["boblord14/Dark-Souls-2-SotFS-CT-Bob-Edition", "--max-commits", "
         sampleData = sampling_algorithms.sample_systematic(commitData, len(commitData)//popSize, 222222)
         for commit in sampleData:
             print(commit)
+
+        xmlData = run_srcml_on_repo_file(repo_path, "main/loadCharacter.cpp")
+        aggdData = build_file_identifier_dataset({"loadCharacter.cpp": xmlData})
+
+        with open("output/output.json", "w") as json_file:
+            json.dump(aggdData, json_file, indent=4)
 
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)
