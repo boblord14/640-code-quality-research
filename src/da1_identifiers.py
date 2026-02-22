@@ -186,9 +186,10 @@ def aggregate_identifier_features(identifiers: List[Dict[str, Any]]) -> Dict[str
             pascal += 1
 
         uniqueSize = len(uniqueTokens)
-        outputDict = {"n_identifiers": size, "avg_identifier_length": length/size, "avg_tokens_per_identifier": tokens/size,
-                      "vocab_size": uniqueSize, "vocab_diversity": uniqueSize/tokens, "pct_snake_case": snake/size,
-                      "pct_camel_case": camel/size, "pct_pascal_case": pascal/size}
+        outputDict = {"n_identifiers": size, "avg_identifier_length": length / size,
+                      "avg_tokens_per_identifier": tokens / size,
+                      "vocab_size": uniqueSize, "vocab_diversity": uniqueSize / tokens, "pct_snake_case": snake / size,
+                      "pct_camel_case": camel / size, "pct_pascal_case": pascal / size}
     return outputDict
 
 
@@ -225,5 +226,16 @@ def build_file_identifier_dataset(xml_by_file: Dict[str, str], parser: str = "do
     - Call extract_identifiers_dom or extract_identifiers_sax based on parser choice
     - Merge file_path with aggregate dict: {'file_path': path, **agg}
     """
-    # TODO: Implement
-    pass
+
+    #  I cut out sax too as it's irrelevant here as Im not implementing it.
+    if parser != "dom":
+        raise ValueError("parser must be 'dom'")
+
+    fileData = []
+    for key in sorted(xml_by_file.keys()):
+        extractedData = extract_identifiers_dom(xml_by_file[key])
+        aggData = aggregate_identifier_features(extractedData)
+
+        fileData.append({"file_path": key, **aggData})
+
+    return fileData
