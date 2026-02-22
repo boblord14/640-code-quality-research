@@ -106,11 +106,16 @@ def extract_identifiers_dom(xml_str: str) -> List[Dict[str, Any]]:
             objectDict["convention"] = "other"
 
         if objectDict["convention"] == "snake_case" or objectDict["convention"] == "SCREAMING_SNAKE":
-            objectDict["n_tokens"] = len(objectDict["name"].split("_"))
+            tokens = objectDict["name"].split("_")
+            objectDict["n_tokens"] = len(tokens)
+            objectDict["tokens"] = tokens
         elif objectDict["convention"] == "other":
             objectDict["n_tokens"] = 1  # if we cant figure out the pattern, it's getting called a single token.
+            objectDict["tokens"] = objectDict["name"]
         else:
-            objectDict["n_tokens"] = len(list(filter(None, re.split(r'(?=[A-Z])', objectDict["name"]))))
+            tokens = list(filter(None, re.split(r'(?=[A-Z])', objectDict["name"])))
+            objectDict["n_tokens"] = len(tokens)
+            objectDict["tokens"] = tokens
 
         objectDict["length"] = len(objectDict["name"])
 
@@ -153,8 +158,38 @@ def aggregate_identifier_features(identifiers: List[Dict[str, Any]]) -> Dict[str
     - Build vocab with set comprehension: {token for row in identifiers for token in row['tokens']}
     - Count conventions with list comprehension and sum(1 for ...)
     """
-    # TODO: Implement
-    pass
+    size = len(identifiers)
+    length = 0
+    tokens = 0
+    uniqueTokens = []
+    snake = 0
+    camel = 0
+    pascal = 0
+    outputDict = {"n_identifiers": 0, "avg_identifier_length": 0.0,
+                  "avg_tokens_per_identifier": 0.0,
+                  "vocab_size": 0, "vocab_diversity": 0.0, "pct_snake_case": 0.0,
+                  "pct_camel_case": 0.0, "pct_pascal_case": 0.0}
+
+    for identifiedDict in identifiers:
+        length += identifiedDict["length"]
+        tokens += identifiedDict["n_tokens"]
+
+        for token in identifiedDict["tokens"]:
+            if token not in uniqueTokens:
+                uniqueTokens.append(token)
+
+        if identifiedDict["convention"] == "camelCase":
+            camel += 1
+        elif identifiedDict["convention"] == "snake_case" or identifiedDict["convention"] == "SCREAMING_SNAKE":
+            snake += 1
+        elif identifiedDict["convention"] == "PascalCase":
+            pascal += 1
+
+        uniqueSize = len(uniqueTokens)
+        outputDict = {"n_identifiers": size, "avg_identifier_length": length/size, "avg_tokens_per_identifier": tokens/size,
+                      "vocab_size": uniqueSize, "vocab_diversity": uniqueSize/tokens, "pct_snake_case": snake/size,
+                      "pct_camel_case": camel/size, "pct_pascal_case": pascal/size}
+    return outputDict
 
 
 def build_file_identifier_dataset(xml_by_file: Dict[str, str], parser: str = "dom") -> List[Dict[str, Any]]:
