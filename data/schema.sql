@@ -8,6 +8,8 @@ DROP TABLE IF EXISTS issues CASCADE;
 DROP TABLE IF EXISTS pull_requests CASCADE;
 DROP TABLE IF EXISTS ci_pipelines CASCADE;
 DROP TABLE IF EXISTS ci_jobs CASCADE;
+DROP TABLE IF EXISTS code_identifiers CASCADE;
+DROP TABLE IF EXISTS code_comments CASCADE;
 
 CREATE TABLE IF NOT EXISTS commits (
     id SERIAL PRIMARY KEY,
@@ -110,3 +112,16 @@ CREATE TABLE IF NOT EXISTS ci_jobs (
     duration_seconds INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_job_identity ON ci_jobs(provider, repo, job_id);
+
+CREATE TABLE IF NOT EXISTS code_identifiers (
+    id          SERIAL PRIMARY KEY,
+    file_path   TEXT NOT NULL,
+    name        TEXT NOT NULL,          -- raw identifier (e.g. "getUserData")
+    kind        TEXT NOT NULL           -- function | class | variable | parameter
+);
+
+CREATE TABLE IF NOT EXISTS code_comments (
+    id           SERIAL PRIMARY KEY,
+    file_path    TEXT NOT NULL,
+    comment_text TEXT NOT NULL          -- cleaned comment text (markers stripped)
+);

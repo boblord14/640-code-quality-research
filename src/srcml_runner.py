@@ -71,3 +71,27 @@ def run_srcml_on_repo_file(
     """Read file content at commit and return srcML XML output."""
     text = get_file_content_at_commit(repo_path, file_path, commit=commit)
     return run_srcml_on_text(text, filename_hint=file_path, srcml_path=srcml_path)
+
+
+def run_srcml_on_directory(dir_path: str, srcml_path: Optional[str] = None) -> str:
+    """Run srcML on an entire directory and return the combined XML as a string.
+
+    srcML processes all recognised source files (.py, .java, .cpp,
+    etc.) and returns a multi-unit document where the outer <unit> element
+    contains one child <unit filename="..."> per source file.  File types that
+    srcML does not recognise are silently skipped.
+
+    Raises RuntimeError if the srcML binary is not found.
+    """
+    srcml = srcml_path or find_srcml_executable()
+    fd_out, out_path = tempfile.mkstemp(suffix=".srcml")
+    os.close(fd_out)
+    try:
+        subprocess.run([srcml, dir_path, "-o", out_path], check=True)
+        with open(out_path, "r", encoding="utf-8") as f:
+            return f.read()
+    finally:
+        try:
+            os.remove(out_path)
+        except Exception:
+            pass
