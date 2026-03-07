@@ -1,0 +1,65 @@
+VOCABULARY ALIGNMENT REPORT
+Repo tested: junit-team/junit4
+========================================
+
+Commit Message Vocabulary Clusters
+------------------------------------
+  Cluster 0: test
+  Cluster 1: ad, use, build, collector, make, import, support, pass, return, common
+  Cluster 2: remov, messag, junit, jdk, imag, javadoc, simpl, updat, classpath, refactor
+  Cluster 3: fix, log, chang, bug, empti, assert, back, method, miss, testrunn
+  Cluster 4: file, code, format, xml, stylesheet, command
+
+  Themes(in order): Tests, creating things, modifying existing things, non core functionality things(tests and logging), file related things
+
+Code Identifier Vocabulary Clusters
+------------------------------------
+  Cluster 0: actual, member, count, request, base, line, home, main, save, equal
+  Cluster 1: expect, assertequ, test, result, error, run, method, annot, delta, assertarrayequ
+  Cluster 2: messag
+  Cluster 3: descript, exampl
+  Cluster 4: condit
+
+  Themes(in order): objects, tests, messages, documentation(?), conditions
+
+Code Comment Vocabulary Clusters
+------------------------------------
+  Cluster 0: method, experiment, framework, model, pattern
+  Cluster 1: test, link, use, code, assert, class, messag, run, thrown, see
+  Cluster 2: return, given, equal, new, case, instead, set, collect, contain, actual
+  Cluster 3: junit, tdd
+  Cluster 4: public, may, check, current, group, trust
+
+  Themes(in order): objects, tests, data structures, project names, permissions
+
+Alignment Metrics
+========================================
+
+commit ↔ identifier
+  Vocabulary overlap (Jaccard): 5.4%
+  Shared vocabulary size:       51
+  Cluster similarity (ARI):     0.237
+
+commit ↔ comment
+  Vocabulary overlap (Jaccard): 13.1%
+  Shared vocabulary size:       152
+  Cluster similarity (ARI):     0.088
+
+identifier ↔ comment
+  Vocabulary overlap (Jaccard): 15.0%
+  Shared vocabulary size:       235
+  Cluster similarity (ARI):     0.476
+
+Reminder that I tested on junit-team/junit4.
+
+Commit messages do not overlap much with identifier names, showing that the developers do not really use the same names
+as they name the code objects with.
+
+Comments are closer to identifiers rather than commits, showing that we have implementation focused documentation.
+
+The main vocabulary clusters seem to be... unsurprisingly, testing. Who could have guessed that the testing framework uses
+a lot of words relating to tests? Truly baffling. Anyhow, lots of testing related words. It's significantly harder to guess
+some of the clusters as they only have a couple words, compared to the main ones that spit out the full 10. Overall, they
+mostly correspond to the architectural modules I'd expect out of a repo like this. Not exactly a full stack project that'll have
+multiple distinct "architectural pieces" but there's enough variety here that we can see the different parts such as test framework,
+data structure pieces, object creation, modification, etc.

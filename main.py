@@ -15,6 +15,8 @@ from src.qual_clean_helpers import ensure_columns, clean_issues_db, clean_prs_db
 from src import sampling_algorithms
 from src.srcml_runner import run_srcml_on_repo_file
 import xml.etree.ElementTree as ET
+from src import da2_vocabulary
+import os
 
 
 def cmd_analyze(args) -> None:
@@ -26,8 +28,6 @@ def cmd_analyze(args) -> None:
       <output_dir>/comment_clusters.png     k-means scatter (comment vocab)
       <output_dir>/alignment_report.txt     cluster inspection + alignment metrics
     """
-    from src import da2_vocabulary
-    import os
 
     out = args.output_dir
     os.makedirs(out, exist_ok=True)
@@ -137,12 +137,6 @@ def _mine_code_artifacts(repo_path: str, file_limit: int = None) -> None:
     from src import da1_identifiers
     from src import da2_vocabulary
 
-    # Ensure new tables exist (idempotent)
-    db_utils.exec_sql_file('data/schema.sql')
-
-    # Clear previous run's data -- REMOVE IF YOU DO NOT WANT IT
-    db_utils.exec_commit("TRUNCATE code_identifiers, code_comments;")
-
     # Single srcML call on the whole directory
     print("  Running srcML on repository directory...")
     try:
@@ -247,11 +241,11 @@ def mineCode(args):
         clean_commits_db()
 
         #  grab commit data, figure out how many commits we want, then pick that number of them(default args are a ton of commits but whatever)
-        commitData = db_utils.exec_get_all("SELECT * FROM commits")
-        popSize = sampling_algorithms.sample_size_proportion(len(commitData))
-        sampleData = sampling_algorithms.sample_systematic(commitData, len(commitData) // popSize, 222222)
-        for commit in sampleData:
-            print(commit)
+        #commitData = db_utils.exec_get_all("SELECT * FROM commits")
+        #popSize = sampling_algorithms.sample_size_proportion(len(commitData))
+        #sampleData = sampling_algorithms.sample_systematic(commitData, len(commitData) // popSize, 222222)
+        #for commit in sampleData:
+        #    print(commit)
 
         # xmlData = run_srcml_on_repo_file(repo_path, "main/loadCharacter.cpp")
         # aggdData = build_file_identifier_dataset({"loadCharacter.cpp": xmlData})
@@ -266,7 +260,6 @@ def mineCode(args):
 
     finally:
         if tmp_repo_dir:
-
             try:
                 shutil.rmtree(tmp_repo_dir)
             except Exception:
@@ -274,9 +267,8 @@ def mineCode(args):
 
 
 def main(argv=None):
-    if argv is None:
-        argv = ["mine", "boblord14/downscaling-optimization", "--max-commits", "10", "--ingest"]
     argv = argv or sys.argv[1:]
+
     p = argparse.ArgumentParser(description="Clone a repository (or use local path) and run git_miner")
     subparser = p.add_subparsers(dest="choice", help="Mine or Analyze")
 

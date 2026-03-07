@@ -483,11 +483,11 @@ def build_vocabulary_dataset(
 
     if file_limit is not None:
         # handles file type selection and our file limit(only the first x files)
-        identData = db_utils.exec_get_all("""SELECT name FROM code_identifiers WHERE (file_path LIKE '%.py' OR file_path LIKE '%.java'
-                                          OR file_path LIKE '%.cpp' OR file_path LIKE '%.c' OR file_path LIKE '%.js')
+        identData = db_utils.exec_get_all("""SELECT name FROM code_identifiers WHERE (file_path LIKE '%%.py' OR file_path LIKE '%%.java'
+                                          OR file_path LIKE '%%.cpp' OR file_path LIKE '%%.c' OR file_path LIKE '%%.js')
                                           AND file_path in (SELECT DISTINCT file_path FROM code_identifiers LIMIT %s)""", (file_limit,))
-        commentData = db_utils.exec_get_all("""SELECT comment_text FROM code_comments WHERE (file_path LIKE '%.py' OR file_path LIKE '%.java'
-                                          OR file_path LIKE '%.cpp' OR file_path LIKE '%.c' OR file_path LIKE '%.js')
+        commentData = db_utils.exec_get_all("""SELECT comment_text FROM code_comments WHERE (file_path LIKE '%%.py' OR file_path LIKE '%%.java'
+                                          OR file_path LIKE '%%.cpp' OR file_path LIKE '%%.c' OR file_path LIKE '%%.js')
                                           AND file_path in (SELECT DISTINCT file_path FROM code_comments LIMIT %s)""", (file_limit,))
     else:
         identData = db_utils.exec_get_all("""SELECT name FROM code_identifiers""")
@@ -509,17 +509,15 @@ def build_vocabulary_dataset(
     identifier_labels = cluster_vocabulary(identifier_tokens, 5)
     comment_labels = cluster_vocabulary(comment_tokens, 5)
 
-    alignmentDict = {"commits-identifiers": measure_alignment(commit_tokens, identifier_tokens, commit_labels[0], identifier_labels[0]),
-                      "commits-comments": measure_alignment(commit_tokens, comment_tokens, commit_labels[0], comment_labels[0]),
-                      "identifiers-comments": measure_alignment(identifier_tokens, comment_tokens, identifier_labels[0], comment_labels[0])}
+    alignmentDict = {"commits_identifiers": measure_alignment(commit_tokens, identifier_tokens, commit_labels[0], identifier_labels[0]),
+                      "commits_comments": measure_alignment(commit_tokens, comment_tokens, commit_labels[0], comment_labels[0]),
+                      "identifiers_comments": measure_alignment(identifier_tokens, comment_tokens, identifier_labels[0], comment_labels[0])}
 
     outputDict = {"commit_tokens": commit_tokens, "identifier_tokens": identifier_tokens, "comment_tokens": comment_tokens,
-                  "commit_labels": commit_labels, "identifier_labels": identifier_labels, "comment_labels": comment_labels,
+                  "commit_labels": commit_labels[0], "identifier_labels": identifier_labels[0], "comment_labels": comment_labels[0],
                   "alignment": alignmentDict}
 
     return outputDict
-
-
 
 
 def inspect_clusters(
