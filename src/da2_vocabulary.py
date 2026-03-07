@@ -11,6 +11,9 @@ from nltk.corpus import stopwords
 from sklearn.cluster import KMeans
 from sklearn.metrics import adjusted_rand_score
 
+from src import db_utils
+from src.qual_clean import normalize_text
+
 
 def extract_comments_from_srcml(xml_str: str) -> List[str]:
     """Extract all comment text from srcML XML.
@@ -63,7 +66,7 @@ def extract_comments_from_srcml(xml_str: str) -> List[str]:
         commentData = regex.sub(r'^/\*', '', commentData)
         commentData = regex.sub(r'\*/$', '', commentData)
         commentData = commentData.strip()  # one more strip just in case
-        if commentData is not "":
+        if commentData != "":
             comments.append(commentData)
 
     return comments
@@ -469,5 +472,89 @@ def build_vocabulary_dataset(
     - Call cluster_vocabulary(tokens, k=5) for each
     - Compute all pairwise alignments
     """
-    # TODO: Implement
-    pass
+    if commit_limit is not None:
+        commitData = db_utils.exec_get_all("""SELECT message FROM commits LIMIT %s""", (commit_limit,))
+    else:
+        commitData = db_utils.exec_get_all("""SELECT message FROM commits""")
+
+    cleanedCommits = []
+    for commit in commitData:
+        cleanedCommits.append(normalize_text(commit[0]))
+
+    if file_limit is not None:
+        # handles file type selection and our file limit(only the first x files)
+        identData = db_utils.exec_get_all("""SELECT name FROM code_identifiers WHERE (file_path LIKE '%.py' OR file_path LIKE '%.java'
+                                          OR file_path LIKE '%.cpp' OR file_path LIKE '%.c' OR file_path LIKE '%.js')
+                                          AND file_path in (SELECT DISTINCT file_path FROM code_identifiers LIMIT %s)""", (file_limit,))
+        commentData = db_utils.exec_get_all("""SELECT comment_text FROM code_comments WHERE (file_path LIKE '%.py' OR file_path LIKE '%.java'
+                                          OR file_path LIKE '%.cpp' OR file_path LIKE '%.c' OR file_path LIKE '%.js')
+                                          AND file_path in (SELECT DISTINCT file_path FROM code_comments LIMIT %s)""", (file_limit,))
+    else:
+        identData = db_utils.exec_get_all("""SELECT name FROM code_identifiers""")
+        commentData = db_utils.exec_get_all("""SELECT comment_text FROM code_comments""")
+
+    cleanedIdentifiers = []
+    for identifier in identData:
+        cleanedIdentifiers.append(normalize_text(identifier[0]))
+
+    cleanedComments = []
+    for comment in commentData:
+        cleanedComments.append(normalize_text(comment[0]))
+
+    commit_tokens = extract_vocabulary(cleanedCommits)
+    identifier_tokens = extract_vocabulary(cleanedIdentifiers)
+    comment_tokens = extract_vocabulary(cleanedComments)
+
+    commit_labels = cluster_vocabulary(commit_tokens, 5)
+    identifier_labels = cluster_vocabulary(identifier_tokens, 5)
+    comment_labels = cluster_vocabulary(comment_tokens, 5)
+
+    alignmentDict = {"commits-identifiers": measure_alignment(commit_tokens, identifier_tokens, commit_labels[0], identifier_labels[0]),
+                      "commits-comments": measure_alignment(commit_tokens, comment_tokens, commit_labels[0], comment_labels[0]),
+                      "identifiers-comments": measure_alignment(identifier_tokens, comment_tokens, identifier_labels[0], comment_labels[0])}
+
+    outputDict = {"commit_tokens": commit_tokens, "identifier_tokens": identifier_tokens, "comment_tokens": comment_tokens,
+                  "commit_labels": commit_labels, "identifier_labels": identifier_labels, "comment_labels": comment_labels,
+                  "alignment": alignmentDict}
+
+    return outputDict
+
+
+
+
+def inspect_clusters(
+    tokens: List[str],
+    labels: np.ndarray,
+    top_n: int = 10,
+) -> Dict[int, List[str]]:
+    """Return and print the most frequent tokens for each cluster.
+
+    Call this immediately after cluster_vocabulary() to read what each cluster
+    contains.  The printed output lets you give each cluster a human-readable
+    theme name (e.g., 'bug-fix', 'auth', 'database') that you can reference in
+    your alignment report.  The returned dict will be the starting point for our
+    next assignment on feature engineering.
+
+    Parameters:
+    - tokens: flat token list that was passed to cluster_vocabulary()
+    - labels: cluster label array returned by cluster_vocabulary()
+    - top_n: number of representative tokens to show per cluster (default 10)
+
+    Returns:
+    - dict mapping cluster_id (int) -> list of top_n tokens by frequency
+    """
+    from collections import Counter
+
+    # Group every token occurrence by its cluster id
+    cluster_tokens: Dict[int, List[str]] = {}
+    for token, label in zip(tokens, labels):
+        cluster_id = int(label)
+        cluster_tokens.setdefault(cluster_id, []).append(token)
+
+    result: Dict[int, List[str]] = {}
+    for cluster_id in sorted(cluster_tokens):
+        top = [tok for tok, _ in Counter(cluster_tokens[cluster_id]).most_common(top_n)]
+        result[cluster_id] = top
+        print(f"  Cluster {cluster_id}: {', '.join(top)}")
+
+    return result
