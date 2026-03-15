@@ -1,0 +1,40 @@
+M1 MODEL REPORT
+========================================
+
+Model type:  random_forest
+Features:    9
+Train size:  120
+Test size:   30
+Accuracy:    46.7%
+
+Classification report (test set):
+------------------------------------
+              precision    recall  f1-score   support
+
+        docs       0.00      0.00      0.00         1
+     feature       0.00      0.00      0.00         3
+         fix       0.12      0.50      0.20         2
+       other       0.75      0.75      0.75        16
+    refactor       0.00      0.00      0.00         1
+        test       0.17      0.14      0.15         7
+
+    accuracy                           0.47        30
+   macro avg       0.17      0.23      0.18        30
+weighted avg       0.45      0.47      0.45        30
+
+Feature importances (descending):
+------------------------------------
+  id_overlap                0.2167
+  comment_overlap           0.1927
+  cluster_3_frac            0.1641
+  cluster_0_frac            0.1402
+  log_token_count           0.1134
+  cluster_4_frac            0.1063
+  cluster_2_frac            0.0487
+  cluster_1_frac            0.0179
+  type_token_ratio          0.0000
+
+Interpretation:
+  [TODO: Write 2-3 sentences interpreting your results here]
+  Which clusters are most predictive? What does the confusion
+  matrix tell you about which commit types are hardest to classify?
