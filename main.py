@@ -4,6 +4,8 @@ import sys
 import tempfile
 import shutil
 import json
+from collections import Counter
+
 from git import Repo
 
 from src import git_miner, db_utils
@@ -17,6 +19,148 @@ from src.srcml_runner import run_srcml_on_repo_file
 import xml.etree.ElementTree as ET
 from src import da2_vocabulary
 import os
+
+
+def cmd_predict(args) -> None:
+    """Train a commit-type classifier from DB data and write evaluation outputs.
+
+    No network calls.  Reads commits, identifiers, and comments from the DB
+    (populated by 'mine'), then runs the full M1 pipeline.
+
+    Produces:
+      <output_dir>/feature_importance.png   — which features matter most
+      <output_dir>/confusion_matrix.png     — where the model gets confused
+      <output_dir>/model_report.txt         — accuracy, per-class F1, interpretation
+
+    Usage:
+        python main.py predict
+        python main.py predict --output-dir output/ --clusters 5
+        python main.py predict --model-type random_forest --max-depth 5
+    """
+    from src import m1_modeling, da2_vocabulary
+
+    out = args.output_dir
+    os.makedirs(out, exist_ok=True)
+    k = args.clusters
+
+    # 1. Load commit records from DB
+    print("Loading commit data from DB...")
+    commit_records = m1_modeling.load_commit_data(
+        commit_limit=getattr(args, "commit_limit", None)
+    )
+    print(f"  {len(commit_records)} commits loaded")
+
+    if not commit_records:
+        print("No commits found. Run 'mine' first.")
+        return
+
+    # 2. (Optional) Load identifier and comment tokens for overlap features
+    try:
+        id_rows = db_utils.exec_get_all("SELECT name FROM code_identifiers;")
+        identifier_tokens = da2_vocabulary.extract_vocabulary(
+            [r[0] for r in id_rows if r[0]]
+        )
+        cm_rows = db_utils.exec_get_all("SELECT comment_text FROM code_comments;")
+        comment_tokens = da2_vocabulary.extract_vocabulary(
+            [r[0] for r in cm_rows if r[0]]
+        )
+    except Exception as e:
+        print(f"  Warning: could not load identifier/comment tokens: {e}")
+        identifier_tokens = []
+        comment_tokens = []
+
+    # 3. Build feature matrix
+    print(f"Building feature matrix (k={k})...")
+    X, y, feature_names = m1_modeling.build_feature_matrix(
+        commit_records,
+        k=k,
+        identifier_tokens=identifier_tokens,
+        comment_tokens=comment_tokens,
+    )
+    print(f"  X shape: {X.shape}")
+    print(f"  Label distribution: {dict(Counter(y))}")
+
+    if len(set(y)) < 2:
+        print("Only one label class found — model cannot be trained.")
+        return
+
+    # 4. Train/test split
+    X_train, X_test, y_train, y_test = m1_modeling.split_dataset(
+        X, y, test_size=0.2
+    )
+
+    # 5. Train
+    model_type = getattr(args, "model_type", "decision_tree")
+    print(f"Training {model_type}...")
+    model = m1_modeling.train_classifier(X_train, y_train, model_type=model_type)
+
+    # 6. Evaluate
+    from sklearn.metrics import classification_report as sk_clf_report
+
+    results = m1_modeling.evaluate_model(model, X_test, y_test)
+    clf_report_text = sk_clf_report(
+        y_test, results["y_pred"],
+        labels=results["class_names"],
+        zero_division=0,
+    )
+    print(f"  Accuracy: {results['accuracy']:.1%}")
+    print()
+    print("Classification report:")
+    print(clf_report_text)
+
+    # 7. Plots — wrapped in try/except so one failure doesn't block the report
+    fi_path = os.path.join(out, "feature_importance.png")
+    cm_path = os.path.join(out, "confusion_matrix.png")
+
+    try:
+        m1_modeling.plot_feature_importance(model, feature_names, output_path=fi_path)
+        print(f"  -> {fi_path}")
+    except Exception as exc:
+        print(f"  Warning: could not save feature_importance.png: {exc}")
+
+    try:
+        m1_modeling.plot_confusion_matrix(
+            y_test, results["y_pred"], results["class_names"], output_path=cm_path
+        )
+        print(f"  -> {cm_path}")
+    except Exception as exc:
+        print(f"  Warning: could not save confusion_matrix.png: {exc}")
+
+    # 8. Write model report
+    report_lines = [
+        "M1 MODEL REPORT",
+        "=" * 40,
+        "",
+        f"Model type:  {model_type}",
+        f"Features:    {len(feature_names)}",
+        f"Train size:  {len(X_train)}",
+        f"Test size:   {len(X_test)}",
+        f"Accuracy:    {results['accuracy']:.1%}",
+        "",
+        "Classification report (test set):",
+        "-" * 36,
+        clf_report_text,
+        "Feature importances (descending):",
+        "-" * 36,
+    ]
+    importances = model.feature_importances_
+    ranked = sorted(zip(feature_names, importances), key=lambda x: -x[1])
+    for name, imp in ranked:
+        report_lines.append(f"  {name:<25} {imp:.4f}")
+    report_lines += [
+        "",
+        "Interpretation:",
+        "  [TODO: Write 2-3 sentences interpreting your results here]",
+        "  Which clusters are most predictive? What does the confusion",
+        "  matrix tell you about which commit types are hardest to classify?",
+    ]
+
+    report_path = os.path.join(out, "model_report.txt")
+    with open(report_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(report_lines))
+    for line in report_lines:
+        print(line)
+    print(f"  -> {report_path}")
 
 
 def cmd_analyze(args) -> None:
@@ -274,6 +418,8 @@ def main(argv=None):
 
     mineparser = subparser.add_parser("mine", help="Mine Mode")
     analyzeparser = subparser.add_parser("analyze", help="Analyze Mode")
+    pp = subparser.add_parser("predict", help="Train commit-type classifier and write evaluation outputs (M1)")
+
 
     mineparser.add_argument("owner_repo", help="owner/repo (e.g. octocat/Hello-World) or local repo path")
     mineparser.add_argument("--token", help="GitHub token (or set GITHUB_TOKEN) for private repo cloning")
@@ -287,12 +433,22 @@ def main(argv=None):
     analyzeparser.add_argument("--commit-limit", type=int, default=100, help="Commit limit to analyze")
     analyzeparser.add_argument("--file-limit", type=int, default=100, help="How many files to look at in the repo")
 
+    pp.add_argument("--output-dir", default="output")
+    pp.add_argument("--clusters", "-k", type=int, default=5)
+    pp.add_argument("--model-type", default="decision_tree",
+                    choices=["decision_tree", "random_forest"])
+    pp.add_argument("--max-depth", type=int, default=None)
+    pp.add_argument("--commit-limit", type=int, default=None)
+    pp.set_defaults(func=cmd_predict)
+
     args = p.parse_args(argv)
 
     if args.choice == "mine":
         mineCode(args)
     elif args.choice == "analyze":
         cmd_analyze(args)
+    elif args.choice == "predict":
+        cmd_predict(args)
 
 
 if __name__ == "__main__":
