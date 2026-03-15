@@ -35,6 +35,41 @@ Feature importances (descending):
   type_token_ratio          0.0000
 
 Interpretation:
-  [TODO: Write 2-3 sentences interpreting your results here]
-  Which clusters are most predictive? What does the confusion
-  matrix tell you about which commit types are hardest to classify?
+Which vocabulary clusters are most predictive of commit type?
+    - id and comment overlaps are the biggest ones, followed by cluster 3.
+Look at your feature importance plot
+Name the high-importance cluster features using your DA2 theme labels
+e.g., “cluster_2_frac (refactor vocabulary) was the most predictive feature”
+
+High importance names in order- object name overlap, comment overlap, testing, object modification,
+Pretty big drop in importance after these 4 so im calling it there.
+
+Which commit types are hardest to classify?
+Examine the confusion matrix off-diagonal cells
+Are “feature” and “refactor” frequently confused? Why might that be?
+Does low support (few training examples) explain poor recall on rare types?
+
+Anything in test is hard to classify, probably because there's a large overlap
+in actual testing of the code, and the rest of the code here(because junit is a testing library) so it can't tell what's
+a test and what's just run of the mill objects for any other commit type. No problem with feature and refactor, maybe this
+library uses a better naming convention on these. Could be low support, but test is a really easy one to screw up. More data would
+help but I don't think you'd ever get perfection without a context sensitive solution here.
+
+How does vocabulary overlap with code affect classification?
+Compare id_overlap and comment_overlap importances
+Are commits that use more code-like vocabulary easier to type-classify?
+Very, very important. More code like vocabulary is MUCH easier to classify than anything else, and followed up by comment
+overlap. Both are the most important features for classifying by a good margin compared to the clusters.
+
+What does labeling quality tell you?
+The heuristic labeler is intentionally simple — how might labeling errors affect the model’s F1 scores?
+Could you improve the labeler? What would you change?
+Not great. Lots of things lumped as "other". With how many "other"s there are, I'm not confident that we're getting the best
+clustering. Probably the best way to improve it would be not just taking the first keyword on a priority basis.
+
+I'd probably do another ml model here of a slightly different variety. Actually analyze the whole string and pick out all
+the relevant keywords(figure out what classify as "relevant keywords" by analyzing a heap of data) for each type, create
+ratios of 'keywords for x type/total keyword count', feed vector to ml model, get output scores depending on where it actually falls,
+pick the highest score and toss it there. Training the model by giving it lists with a real category is most likely obnoxious
+to pull off though. Probably suitably overengineered for this but I've been working on this sort of thing recently so it's
+at the forefront of my mind.
