@@ -1,3 +1,10 @@
+import math
+import re
+
+from src.db_utils import exec_get_all, exec_get_one
+from pygments.lexers import guess_lexer, ClassNotFound
+
+
 def run_full_pipeline_processing():
     """
     Main pipeline. What am I doing here?
@@ -49,57 +56,359 @@ def readability_pipeline():
     poor_name_score = poor_naming_check()
     commented_code_score = commented_out_code_check()
 
+    final_score = name_score + case_mix_score + poor_name_score + commented_code_score
+    final_score /= 4
+    return final_score
+
 
 def name_length_check():
-    pass
+    """
+    probably assume length should be 3 or more characters. Anything less is hard to derive meaning from.
+    I’ll live with the occasional false positive here. Just need to watch out for loops with int i=0; i++, so I might
+    penalize 2 character variable names and exempt 1 and 3. Caps at 30ish characters as stupidly long
+    names are just as incomprehensible.
+
+    Uses an exponential function for scoring so a few instances get penalized a bit, but the penalty scales up harsher,
+    quicker. Uses a -3 as the scaling factor here. Tune it as you see fit if the scoring isn't as imagined.
+    :return: A score for name length
+    """
+    code_id_data = exec_get_all("""SELECT name
+                                   FROM code_identifiers""")
+
+    if not code_id_data:
+        return 1.0
+
+    problem_count = 0
+
+    for identifier in code_id_data:
+        name_size = len(identifier[0])
+
+        if name_size == 2 or name_size >= 30:
+            problem_count += 1
+
+    return math.exp(-3 * (problem_count / len(code_id_data)))  # adjust -3 if you want  to tweak penalty harshness
 
 
 def case_mixing_check():
-    pass
+    """
+    bouncing between camel and snake case can make things more confusing(im guilty of this in my python code too much).
+    Check casing, but dont compare casing for a function and casing for a var. Some false positives may be present in
+    constant names that are typically screaming snake, but I’ll live.
+
+    Score is exponential again, but significantly harsher as there's a lot more data points tracked. If one thing is wrong,
+    we don't want it buried under the weight of everything else.
+    :return: A score for case mixing
+    """
+    code_id_data = exec_get_all("""SELECT file_path, name, kind
+                                   FROM code_identifiers""")
+    problem_count = 0
+    file_info = {}
+    for identifier in code_id_data:
+        file_path = identifier[0]
+        identifier_name = identifier[1]
+        identifier_type = identifier[2]
+        if file_path not in file_info:
+            file_info[file_path] = {'function': [], 'variable': [], 'parameter': [], 'class': []}
+
+        # lifted from another part of my code
+        # snake case checker
+        if re.fullmatch(r"^[a-z0-9]*(?:_[a-z0-9]+)*$", identifier_name):
+            convention = "snake_case"
+
+        # pascal case checker
+        elif re.fullmatch(r"^(?:[A-Z][a-z0-9]*)*$", identifier_name):
+            convention = "PascalCase"
+
+        # camel case checker
+        elif re.fullmatch(r"^[a-z0-9]*(?:[A-Z][a-z0-9]*)*$", identifier_name):
+            convention = "camelCase"
+
+        # screaming snake checker
+        elif re.fullmatch(r"^[A-Z0-9]*(?:_[A-Z0-9]+)*$", identifier_name):
+            convention = "SCREAMING_SNAKE"
+
+        else:
+            continue
+
+        if convention not in file_info[file_path][identifier_type]:
+            file_info[file_path][identifier_type].append(convention)
+
+    list_sum = 0
+    for file in file_info:
+        for identifier_type in file_info[file]:
+            list_sum += 1
+            if len(file_info[file][identifier_type]) > 1:
+                problem_count += 1
+
+    if list_sum == 0:
+        return 1.0
+
+    # high severity here because individual files arent weighted a lot
+    return math.exp(-8 * (problem_count / list_sum))
 
 
 def poor_naming_check():
-    pass
+    """
+    Horrible names with no meaning- “temp” or “var” or a pattern of
+     “letter-number”- a1, a2, b1 are remarkably poor names. Words like “test”  or “data” should be individually caught
+     as well, but only in isolated scenarios as things like “test_result” is relevant in a unit test scenario.
+
+    Score is exponential again, but significantly harsher as names matter a good bit.
+    :return: A score for case mixing
+     """
+    code_id_data = exec_get_all("""SELECT name
+                                   FROM code_identifiers""")
+    problem_count = 0
+
+    if not code_id_data:
+        return 1.0
+
+    # handful of generically bad variable/function namings
+    bad_names_list = ["test", "temp", "var", "data", "obj", "foo", "bar", "stuff", "thing", "val"]
+
+    for identifier in code_id_data:
+        name = identifier[0].lower()
+
+        # compare to generically bad names or a pattern for "character-digit"(a1, b1, b2, etc) names
+        if name in bad_names_list or re.fullmatch(r'^[a-z]\d+$', name):
+            problem_count += 1
+
+    return math.exp(-8 * (problem_count / len(code_id_data)))  # harsh since lots of names
 
 
 def commented_out_code_check():
-    pass
+    """
+    Commented out code blocks- why are they there? Should they be deleted? Etc etc. Not a great practice.
+    Read comments for common code identifiers. Some false positives in explaining code things, but once again it’s the
+    price I pay.
+    :return: Commented out code score
+    """
+    code_comment_data = exec_get_all("""SELECT comment_text
+                                   FROM code_comments""")
+
+    problem_count = 0
+
+    if not code_comment_data:
+        return 1.0
+
+    for comment in code_comment_data:
+        commentText = comment[0]
+
+        # false positive catcher, super short strings cant be determined with any degree of accuracy
+        if len(commentText.strip()) < 15:
+            continue
+
+        try:
+            # python library that can guess language from string snippets, basically a black box here but it works.
+            lexer = guess_lexer(commentText)
+            if lexer.name != 'Text only':
+                problem_count += 1
+        except ClassNotFound:
+            # didn't find anything
+            continue
+
+    # high severity here because this isn't an "oopsie" thing, we just shouldnt be doing this
+    return math.exp(-8 * (problem_count / len(code_comment_data)))
 
 
 def correctness_testability_pipeline():
+    """
+    presence of test files is a major one: Presence of test files, existence of ci pipelines, and confirmation.
+    One note is that not every style of code will have tests. The lua things I wanted to test on, certainly do not.
+    Compared to something like “readability”, this isnt as important but still is. As such I’ll probably weight this one lower.
+
+    unlike the previous set of scores, this one is linear and ideal is going to have 1 test file for every source file
+    :return: correctness/testability score
+    """
     test_score = test_file_check()
     ci_score = ci_presence_check()
     pass_score = ci_passing_check()
 
+    final_score = test_score + ci_score + pass_score
+    final_score /= 3
+    return final_score
+
 
 def test_file_check():
-    pass
+    """
+     search the file paths/names for common naming schemes for test files used by devs. “test*” or “_test” in a file name
+     is big, or even just a folder named “test”. Realistically we should have a reasonably close ratio of “for every
+     source file, there should be a test file for it”
+
+     Scoring is linear here. makes a little more sense. capped at 1:1 because splitting one src file into multiple tests
+     doesnt give you a better score.
+    :return: test count score
+    """
+    # DISTINCT should get all unique file paths
+    file_path_data = exec_get_all("""SELECT DISTINCT file_path
+                                   FROM commit_files""")
+    test_count = 0
+    for file_path in file_path_data:
+        # generic regex string to catch on a few variants of "test" without catching in "contest" or something like that
+        if re.search(r'(^|/)tests?/|test_\w+\.|_test\.|Test\w+\.|\w+Tests?\.', file_path[0]):
+            test_count += 1
+
+    # return ratio of test files : src files capped at 1:1(covers potential issues and more files would be weird)
+    return min(test_count/(len(file_path_data)-test_count), 1.0)
 
 
 def ci_presence_check():
-    pass
+    """
+    All we need to know is if they're here or not. This is a 1 or a 0 check.
+    :return: ci presence scoring
+    """
+    ci_data = exec_get_one("""SELECT COUNT(*)
+                                     FROM ci_pipelines""")
+
+    if ci_data[0] > 0:
+        return 1
+    else:
+        return 0
 
 
 def ci_passing_check():
-    pass
+    """
+    if CIs are present, they should be passing with a reasonable frequency.
+    We already check status and can simply see the number with a status of “success” over not success.
+    Otherwise, theres functionally no difference between having constantly failing CIs and having none at all.
+
+    return of exponential scoring because having an amount failing should be punished
+    :return: ci passing check
+    """
+    ci_runs_data = exec_get_all("""SELECT status
+                                   FROM ci_pipelines""")
+
+    bad_runs = 0
+    failure_statuses = {"failure", "failed", "error", "cancelled"} # some generic ci failure msgs
+
+    for ci_run in ci_runs_data:
+        if ci_run[0].lower() in failure_statuses:
+            bad_runs += 1
+
+    return math.exp(-4 * (bad_runs / len(ci_runs_data)))
 
 
 def maintainability_pipeline():
+    """
+    how “good” is our code? Is it falling apart at the seams and needs 78 patches before you can even consider
+    shipping it? Or is it watertight from the moment it’s pushed? Source control quality is usually the biggest
+    indicator of such, as that’s pretty much the point of using it. We’ll check three major things: how many commits
+    does it take before a file is “done”, commit message quality, and refactoring.
+
+    :return: maintainability score
+    """
     file_score = file_modification_check()
     commit_name_score = commit_naming_check()
     refactor_score = refactor_rate_check()
 
+    final_score = file_score + commit_name_score + refactor_score
+    final_score /= 3
+    return final_score
+
 
 def file_modification_check():
-    pass
+    """
+     This check here is asking “how many times has this file been modified over the life of our repo?” The more its
+     constantly changed, the more likely the file probably needs to be killed or broken down. We already have the data
+     for this in our db, just need to run calculations. Only concern is some metadata file is pushed to the repo that
+     constantly changes(but if we’re picking that up, its still a sign of a bad repo, no?)
+
+     Scoring is done by seeing if the file is changed in at least a quarter of our total commits, which is absolutely a
+     problematic amount
+
+    :return: file modification score
+    """
+    file_path_data = exec_get_all("""SELECT file_path
+                                     FROM commit_files""")
+
+    seen_paths = {}
+    for file_path in file_path_data:
+        if file_path[0] in seen_paths:
+            seen_paths[file_path[0]] += 1
+        else:
+            seen_paths[file_path[0]] = 1
+
+    problematic_modification_count = 0
+    commit_count = exec_get_one("""SELECT COUNT(*) FROM commits""")[0]  # total number of commits
+    for file in seen_paths:
+        if (seen_paths[file] / commit_count) >= 0.25:  # File changed in at least a quarter or more of our commits
+            problematic_modification_count += 1
+
+    # linear, not that big of a deal overall
+    return 1 - (problematic_modification_count / len(seen_paths))
 
 
 def commit_naming_check():
-    pass
+    """
+    This is the same gimmick done with individual names in actual code, but on a commit scale. One word commits
+    aren’t usually very helpful- “fix” sucks.  “Fixed tests” is better. “Fixed failing unit tests for the user class”
+    is ideal. Then we wrap around to writing an essay in the commit message field to be counterproductive. 15ish or less
+    words, keep it simple.
+
+    I went with a quadratic style scoring to score this. Some messages can be "a little bit wrong, but not completely wrong"
+    here. That's fine. Specifics of the curve can be adjusted.
+
+    :return: commit naming score
+    """
+    commit_msg_dat = exec_get_all("""SELECT message
+                                   FROM commits""")
+
+    if not commit_msg_dat:
+        return 1.0
+
+    problem_count = 0
+
+    for msg in commit_msg_dat:
+        name_size = len(msg[0])
+
+        # quadratic style scoring, sweet spot for commit msg length, some punishments for too long or too short msgs
+        # some messages can be a "partial problem" this way, but that's fine.
+        best_score_length = 8
+        curve_range = 7
+        score = 1 - ((name_size - best_score_length) / curve_range) ** 2
+
+        problem_count += max(0.0, score)
+
+    # fine being linear, not a big deal
+    return problem_count / len(commit_msg_dat)
 
 
 def refactor_rate_check():
-    pass
+    """
+    If you think your code is perfect every time, you’re either spending all day writing hello world or you’re full
+    of yourself. We have addition/deletion line counts in commit_files, aggregating it should tell us something. As
+    I’m writing this I have no clue what a good ratio here looks like. What we do have though is our known set of high
+    quality repos. After analyzing them, I decided on 0.10-0.20 as a healthy refactoring rate. This obviously can vary
+    but it's a good range, and heavy refactoring is scored lower but not as harsh as not refactoring at all.
+
+    :return: refactoring rate score
+    """
+    file_refactor_data = exec_get_all("""SELECT additions, deletions
+                                     FROM commit_files""")
+
+    aSum = 0
+    dSum = 0
+    for line_change_data in file_refactor_data:
+        additions, deletions = line_change_data
+        aSum += additions
+        dSum += deletions
+
+    if aSum == 0:
+        return 0.0
+
+    ratio = dSum / aSum
+
+    if ratio < 0.10:
+        # punishing having a low refactor late, linearly done as not every project does but it is still an issue
+        return ratio / 0.10
+
+    if ratio <= 0.20:
+        # healthy rate, good score
+        return 1.0
+
+    # heavy rate, punished a bit but not particularly harshly because refactoring is a normal part of development
+    return math.exp(-2 * (ratio - 0.20))
+
 
 
 def structure_pipeline():

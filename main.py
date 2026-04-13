@@ -13,6 +13,7 @@ from src.da1_identifiers import build_file_identifier_dataset
 from src.db_utils import exec_sql_file
 from src.git_ingest import ingest_issues, ingest_pull_requests, ingest_ci
 from src.git_ingest_helpers import collect_github_issues, collect_github_pulls, collect_github_actions_runs
+from src.proj_analysis import run_full_pipeline_processing
 from src.qual_clean_helpers import ensure_columns, clean_issues_db, clean_prs_db, clean_commits_db
 from src import sampling_algorithms
 from src.srcml_runner import run_srcml_on_repo_file
@@ -419,6 +420,7 @@ def main(argv=None):
     mineparser = subparser.add_parser("mine", help="Mine Mode")
     analyzeparser = subparser.add_parser("analyze", help="Analyze Mode")
     pp = subparser.add_parser("predict", help="Train commit-type classifier and write evaluation outputs (M1)")
+    proj = subparser.add_parser("proj-run", help="Run research project functions on processed data")
 
 
     mineparser.add_argument("owner_repo", help="owner/repo (e.g. octocat/Hello-World) or local repo path")
@@ -449,6 +451,10 @@ def main(argv=None):
         cmd_analyze(args)
     elif args.choice == "predict":
         cmd_predict(args)
+    elif args.choice == "proj-run":
+        run_full_pipeline_processing()
+
+
 
 
 if __name__ == "__main__":
