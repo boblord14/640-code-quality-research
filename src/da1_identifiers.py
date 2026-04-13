@@ -2,6 +2,8 @@ import re
 from typing import Any, Dict, List
 import xml.etree.ElementTree as ET
 
+from src.db_utils import exec_commit
+
 
 def extract_identifiers_dom(xml_str: str) -> List[Dict[str, Any]]:
     """Extract identifier rows using a DOM-style approach (ElementTree/XPath-style finds).
@@ -233,8 +235,20 @@ def build_file_identifier_dataset(xml_by_file: Dict[str, str], parser: str = "do
 
     fileData = []
     for key in sorted(xml_by_file.keys()):
+
+        line_count = xml_by_file[key].count("\n")  # number of lines for file, relevant to some project pieces
+
         extractedData = extract_identifiers_dom(xml_by_file[key])
         aggData = aggregate_identifier_features(extractedData)
+
+        function_count = sum(1 for i in extractedData if i['kind'] == 'function')  # sum function count from extractedData
+
+        exec_commit("""INSERT INTO file_data (file_path, file_line_count, function_count)
+                       VALUES (%(file_path)s, %(line_count)s, %(function_count)s) ON CONFLICT (file_path) DO
+        UPDATE SET
+            file_line_count = EXCLUDED.file_line_count,
+            function_count = EXCLUDED.function_count""",
+                    {"file_path": key, "line_count": line_count, "function_count": function_count})
 
         fileData.append({"file_path": key, **aggData})
 

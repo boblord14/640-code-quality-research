@@ -10,6 +10,7 @@ DROP TABLE IF EXISTS ci_pipelines CASCADE;
 DROP TABLE IF EXISTS ci_jobs CASCADE;
 DROP TABLE IF EXISTS code_identifiers CASCADE;
 DROP TABLE IF EXISTS code_comments CASCADE;
+DROP TABLE IF EXISTS file_data CASCADE;
 
 CREATE TABLE IF NOT EXISTS commits (
     id SERIAL PRIMARY KEY,
@@ -125,3 +126,11 @@ CREATE TABLE IF NOT EXISTS code_comments (
     file_path    TEXT NOT NULL,
     comment_text TEXT NOT NULL          -- cleaned comment text (markers stripped)
 );
+
+CREATE TABLE IF NOT EXISTS file_data (
+    id              SERIAL PRIMARY KEY,
+    file_path       TEXT NOT NULL,
+    file_line_count INTEGER NOT NULL, -- number of lines in a file
+    function_count  INTEGER NOT NULL -- number of functions in a file
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_file_data_path ON file_data(file_path);

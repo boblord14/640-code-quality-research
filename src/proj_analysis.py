@@ -410,24 +410,135 @@ def refactor_rate_check():
     return math.exp(-2 * (ratio - 0.20))
 
 
-
 def structure_pipeline():
+    """
+    another reasonably important one overall alongside readability. If I could track things like single responsiblity,
+    that would be great, but I can’t, and I don’t want to design this horribly complex way to track it either. We’ll be
+    mostly looking at sizes here to approximate that and make some slightly-educated-dart-throws at structure. 3 file
+    size relevant things to check here: file length(avoid super long god files), function length(same issues), and
+    function count/file length ratio to provide context to the previous 2.
+
+    :return: structure score
+    """
     file_score = file_length_check()
     function_score = function_length_check()
     ratio_score = ratio_check()
 
+    final_score = file_score + function_score + ratio_score
+    final_score /= 3
+    return final_score
+
 
 def file_length_check():
-    pass
+    """
+     putting all your code in one file makes things obnoxious to use. Sometimes thats unavoidable with logic being
+     complex and lengthy, so maybe some sort of relative scoring, where average file is fine, but as you get longer
+     and longer it gets increasingly worse and worse up to like 1200 where the file is screaming in pain. According to
+     a few google searches, 400-500 is the target max length of a healthy file. I say this as I'm on line 438 with
+     nearly 35% of the scoring left to write, but just ignore that.
+
+    :return: file length score
+    """
+    file_length_data = exec_get_all("""SELECT file_line_count
+                                     FROM file_data""")
+
+    length_score = 0
+
+    if not file_length_data:
+        return 1.0
+
+    for file_length in file_length_data:
+        length = file_length[0]
+
+        if length <= 400:
+            # healthy, full points
+            length_score += 1
+        elif length >= 1200:
+            # file size of doom and despair, yes I just added a whole zero points.
+            length_score += 0
+        else:
+            # edecay between 400 and 1200, get worse quickly
+            ratio = (length - 400) / (1200 - 400)
+            length_score += math.exp(-3 * ratio)
+
+    # return mean of all file scores
+    return length_score / len(file_length_data)
 
 
 def function_length_check():
-    pass
+    """
+    functions should not be doing multiple things, not a guaranteed way to squash it out but super long functions
+    probably have unnecessary functionality. Probably 200+ as the threshold. Sameish scoring as file length.
+
+    :return: function length score
+    """
+    file_length_function_data = exec_get_all("""SELECT function_count, file_line_count
+                                       FROM file_data""")
+
+    if not file_length_function_data:
+        return 1.0
+
+    size_score = 0
+    tracked_files = 0
+    for length_function in file_length_function_data:
+        function, length = length_function
+
+        if function == 0:
+            continue
+
+        count = length/function
+        tracked_files += 1  # tracked manually versus len because files with no functions would be in the calcs
+
+        if count < 150:  # functions over 150 are the bad spot
+            size_score += 1
+        else:
+            # edecay between 150 and 300, get worse quickly
+            ratio = (count - 150) / (300 - 150)
+            size_score += math.exp(-3 * ratio)
+
+    if tracked_files == 0:
+        return 1.0
+
+    return size_score / tracked_files
 
 
 def ratio_check():
-    pass
+    """
+    lots of functions in a long file is fine(ish), only a few functions in a long file is a problem,
+     even if the functions themselves are ok-ish
+    :return: function:length ratio score
+    """
+    file_length_function_data = exec_get_all("""SELECT function_count, file_line_count
+                                       FROM file_data""")
 
+    if not file_length_function_data:
+        return 1.0
+
+    size_score = 0
+    tracked_files = 0
+    for length_function in file_length_function_data:
+        function, length = length_function
+
+        # skipping short files by nature, not relevant to what we want to score
+        if length < 100:
+            continue
+
+        if function == 0:
+            continue
+
+        ratio = function/length * 100
+        tracked_files += 1  # tracked manually versus len because files with no functions would be in the calcs
+
+        if ratio >= 2.0:  # approx 2 functions in 100 lines, pretty good rate
+            size_score += 1
+        else:
+            # quadratic decay, low density bad
+            size_score += (ratio / 2.0) ** 2
+
+    if tracked_files == 0:
+        return 1.0
+
+    return size_score / tracked_files
 
 def documentation_pipeline():
     docstring_score = docstring_check()
