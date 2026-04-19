@@ -2,6 +2,7 @@ import argparse
 import csv
 import math
 import os
+import random
 import sys
 import tempfile
 import shutil
@@ -430,6 +431,9 @@ FIELDNAMES = [
     "flag_col1", "flag_col2", "flag_col3", "flag_col4",
 ]
 
+SUPPORTED_LANGUAGES = {"C", "C++", "Java",
+                       "C#"}  # windows version of srcml cant do python, this is all we can support rn
+
 
 def project_pipeline(args):
     os.makedirs(args.output_dir, exist_ok=True)
@@ -448,6 +452,10 @@ def project_pipeline(args):
             if not repo or "/" not in repo:
                 continue
 
+            # we're limited in which languages we support, trim to those only
+            if line[1].strip() not in SUPPORTED_LANGUAGES:
+                continue
+
             # in the repo reaper output csv, the last 4 cols are the relevant scores to tell if a repo is good
             last4 = line[-4:]
             flags = []
@@ -457,6 +465,24 @@ def project_pipeline(args):
                 except ValueError:
                     flags.append(0)
             rows.append((repo, flags))
+
+    # stratified sampling impl because i am not parsing 1048575 repos. github and my computer would kill me.
+    good_rows = [(r, f) for r, f in rows if sum(f) >= 3]
+    bad_rows = [(r, f) for r, f in rows if sum(f) < 3]
+
+    RAND_VALUE = 42
+    rng = random.Random(RAND_VALUE)
+
+    # keep our percentages of good in total and bad in total consistent between the big one and our sample
+    SAMPLE_SIZE = 400 # 385 for statistical significance, 400 just to make sure we got room for some errors
+    good_n = round(SAMPLE_SIZE * len(good_rows) / len(rows))
+    bad_n = SAMPLE_SIZE - good_n
+
+    # actually grab our counts
+    real_good = rng.sample(good_rows, min(good_n, len(good_rows)))
+    real_bad = rng.sample(bad_rows, min(bad_n, len(bad_rows)))
+
+    rows = real_good + real_bad
 
     print(f"parsing {len(rows)} repos")
 
@@ -480,6 +506,13 @@ def project_pipeline(args):
                     ingest=False,
                 )
                 mineCode(fake_args)
+
+                id_count = db_utils.exec_get_one("SELECT COUNT(*) FROM code_identifiers")[0]
+                cm_count = db_utils.exec_get_one("SELECT COUNT(*) FROM code_comments")[0]
+                if id_count == 0 and cm_count == 0:
+                    print(f"srcml presumably failed, intentionally throwing error")
+                    raise Exception("srcml presumably failed")
+
                 scores = run_full_pipeline_all_data()
             except Exception as e:
                 # if it's fried still toss it into the db so we know what didnt work right
