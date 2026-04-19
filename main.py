@@ -1,4 +1,6 @@
 import argparse
+import csv
+import math
 import os
 import sys
 import tempfile
@@ -13,7 +15,7 @@ from src.da1_identifiers import build_file_identifier_dataset
 from src.db_utils import exec_sql_file
 from src.git_ingest import ingest_issues, ingest_pull_requests, ingest_ci
 from src.git_ingest_helpers import collect_github_issues, collect_github_pulls, collect_github_actions_runs
-from src.proj_analysis import run_full_pipeline_processing
+from src.proj_analysis import run_full_pipeline_processing, run_full_pipeline_all_data
 from src.qual_clean_helpers import ensure_columns, clean_issues_db, clean_prs_db, clean_commits_db
 from src import sampling_algorithms
 from src.srcml_runner import run_srcml_on_repo_file
@@ -317,7 +319,10 @@ def _mine_code_artifacts(repo_path: str, file_limit: int = None) -> None:
         # DA1 - identifiers
         try:
             for row in da1_identifiers.extract_identifiers_dom(unit_xml):
-                id_rows.append({"fp": rel_path, "name": row["name"], "kind": row["kind"]})
+                # tokens has a stupid bit here because there's one case where it's not always a list
+                id_rows.append({"fp": rel_path, "name": row["name"], "kind": row["kind"],
+                                "tokens": ",".join(row["tokens"]).lower() if isinstance(row["tokens"], list) else row[
+                                    "tokens"].lower()})
         except Exception:
             pass
 
@@ -331,7 +336,7 @@ def _mine_code_artifacts(repo_path: str, file_limit: int = None) -> None:
 
     # Batch insert
     db_utils.exec_many(
-        "INSERT INTO code_identifiers (file_path, name, kind) VALUES (%(fp)s, %(name)s, %(kind)s);",
+        "INSERT INTO code_identifiers (file_path, name, kind, tokens) VALUES (%(fp)s, %(name)s, %(kind)s, %(tokens)s);",
         id_rows,
     )
     db_utils.exec_many(
@@ -396,7 +401,7 @@ def mineCode(args):
         # aggdData = build_file_identifier_dataset({"loadCharacter.cpp": xmlData})
 
         # with open("output/output.json", "w") as json_file:
-            # json.dump(aggdData, json_file, indent=4)
+        # json.dump(aggdData, json_file, indent=4)
 
         # I'm pretty sure the above bits aren't needed anymore because _mine_code_artifacts does it for me.
 
@@ -411,6 +416,97 @@ def mineCode(args):
                 pass
 
 
+# file headers for our output csv so we can actually analyze the data
+FIELDNAMES = [
+    "repo",
+    "final_score",
+    "readability_score", "structure_score", "documentation_score",
+    "correctness_test_score", "maintainability_score",
+    "name_length", "case_mixing", "poor_naming", "commented_out_code",
+    "file_length", "function_length", "ratio",
+    "docstring", "comment_length", "token_ratio",
+    "test_file", "ci_presence", "ci_passing",
+    "file_modification", "commit_naming", "refactor_rate",
+    "flag_col1", "flag_col2", "flag_col3", "flag_col4",
+]
+
+
+def project_pipeline(args):
+    os.makedirs(args.output_dir, exist_ok=True)
+    good_path = os.path.join(args.output_dir, "good_repo_results.csv")
+    bad_path = os.path.join(args.output_dir, "bad_repo_results.csv")
+
+    rows = []
+    with open(args.csv_path, newline="", encoding="utf-8") as reaper_file:
+        reader = csv.reader(reaper_file)
+        for line in reader:
+            if not line:
+                continue
+
+            # first column is repo name that we need
+            repo = line[0].strip()
+            if not repo or "/" not in repo:
+                continue
+
+            # in the repo reaper output csv, the last 4 cols are the relevant scores to tell if a repo is good
+            last4 = line[-4:]
+            flags = []
+            for v in last4:
+                try:
+                    flags.append(int(float(v.strip())))
+                except ValueError:
+                    flags.append(0)
+            rows.append((repo, flags))
+
+    print(f"parsing {len(rows)} repos")
+
+    with (
+        open(good_path, "w", newline="", encoding="utf-8") as good_csv,
+        open(bad_path, "w", newline="", encoding="utf-8") as bad_csv,
+    ):
+        good_writer = csv.DictWriter(good_csv, fieldnames=FIELDNAMES)
+        bad_writer = csv.DictWriter(bad_csv, fieldnames=FIELDNAMES)
+        good_writer.writeheader()
+        bad_writer.writeheader()
+
+        for idx, (repo, flags) in enumerate(rows, 1):
+            print(f"analyzing repo {idx}/{len(rows)}: {repo}")
+            try:
+                fake_args = argparse.Namespace(
+                    token=args.token,
+                    owner_repo=repo,
+                    max_commits=args.max_commits,
+                    file_limit=args.file_limit,
+                    ingest=False,
+                )
+                mineCode(fake_args)
+                scores = run_full_pipeline_all_data()
+            except Exception as e:
+                # if it's fried still toss it into the db so we know what didnt work right
+                print(f"error in {repo} caught, skipping further analysis")
+                scores = {k: float("nan") for k in FIELDNAMES
+                          if k not in ("repo", "flag_col1", "flag_col2",
+                                       "flag_col3", "flag_col4")}
+
+            row = {"repo": repo, **scores,
+                   "flag_col1": flags[0], "flag_col2": flags[1],
+                   "flag_col3": flags[2], "flag_col4": flags[3]}
+
+            # fix floating point math being obnoxious
+            for k, v in row.items():
+                if isinstance(v, float) and not math.isnan(v):
+                    row[k] = round(v, 6)
+
+            if sum(flags) >= 3:
+                good_writer.writerow(row)
+                good_csv.flush()
+            else:
+                bad_writer.writerow(row)
+                bad_csv.flush()
+
+            print(f"repo {repo} mined and written")
+
+
 def main(argv=None):
     argv = argv or sys.argv[1:]
 
@@ -421,7 +517,6 @@ def main(argv=None):
     analyzeparser = subparser.add_parser("analyze", help="Analyze Mode")
     pp = subparser.add_parser("predict", help="Train commit-type classifier and write evaluation outputs (M1)")
     proj = subparser.add_parser("proj-run", help="Run research project functions on processed data")
-
 
     mineparser.add_argument("owner_repo", help="owner/repo (e.g. octocat/Hello-World) or local repo path")
     mineparser.add_argument("--token", help="GitHub token (or set GITHUB_TOKEN) for private repo cloning")
@@ -443,6 +538,16 @@ def main(argv=None):
     pp.add_argument("--commit-limit", type=int, default=None)
     pp.set_defaults(func=cmd_predict)
 
+    proj.add_argument("csv_path", help="Path to the input CSV")
+    proj.add_argument("--output-dir", default="output",
+                      help="Directory to write output csvs to")
+    proj.add_argument("--token", default=None,
+                      help="GitHub token)")
+    proj.add_argument("--max-commits", type=int, default=None,
+                      help="How many commits to mine")
+    proj.add_argument("--file-limit", type=int, default=100,
+                      help="How many source files to parse")
+
     args = p.parse_args(argv)
 
     if args.choice == "mine":
@@ -452,9 +557,7 @@ def main(argv=None):
     elif args.choice == "predict":
         cmd_predict(args)
     elif args.choice == "proj-run":
-        run_full_pipeline_processing()
-
-
+        project_pipeline(args)
 
 
 if __name__ == "__main__":
