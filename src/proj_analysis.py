@@ -1,8 +1,75 @@
 import math
 import re
-
+from src.da2_vocabulary import extract_vocabulary
 from src.db_utils import exec_get_all, exec_get_one
 from pygments.lexers import guess_lexer, ClassNotFound
+
+
+def run_full_pipeline_all_data():
+    """
+    Same as the pipeline function below but return all relevant scores.
+    :return: All the scores
+    """
+
+    name_length = name_length_check()
+    case_mixing = case_mixing_check()
+    poor_naming = poor_naming_check()
+    commented_code = commented_out_code_check()
+    readability = (name_length + case_mixing + poor_naming + commented_code) / 4
+
+    file_length = file_length_check()
+    function_length = function_length_check()
+    ratio = ratio_check()
+    structure = (file_length + function_length + ratio) / 3
+
+    docstring = docstring_check()
+    comment_length = comment_length_check()
+    token_ratio = token_ratio_check()
+    documentation = (docstring + comment_length + token_ratio) / 3
+
+    test_file = test_file_check()
+    ci_presence = ci_presence_check()
+    ci_passing = ci_passing_check()
+    correctness_test = (test_file + ci_presence + ci_passing) / 3
+
+    file_modification = file_modification_check()
+    commit_naming = commit_naming_check()
+    refactor_rate = refactor_rate_check()
+    maintainability = (file_modification + commit_naming + refactor_rate) / 3
+
+    final_score = (
+            readability * 0.338 +
+            structure * 0.268 +
+            documentation * 0.156 +
+            correctness_test * 0.126 +
+            maintainability * 0.111
+    )
+
+    return {
+        "final_score": final_score,
+        "readability_score": readability,
+        "structure_score": structure,
+        "documentation_score": documentation,
+        "correctness_test_score": correctness_test,
+        "maintainability_score": maintainability,
+        # subscores
+        "name_length": name_length,
+        "case_mixing": case_mixing,
+        "poor_naming": poor_naming,
+        "commented_out_code": commented_code,
+        "file_length": file_length,
+        "function_length": function_length,
+        "ratio": ratio,
+        "docstring": docstring,
+        "comment_length": comment_length,
+        "token_ratio": token_ratio,
+        "test_file": test_file,
+        "ci_presence": ci_presence,
+        "ci_passing": ci_passing,
+        "file_modification": file_modification,
+        "commit_naming": commit_naming,
+        "refactor_rate": refactor_rate,
+    }
 
 
 def run_full_pipeline_processing():
@@ -248,6 +315,10 @@ def test_file_check():
         if re.search(r'(^|/)tests?/|test_\w+\.|_test\.|Test\w+\.|\w+Tests?\.', file_path[0]):
             test_count += 1
 
+    source_count = len(file_path_data) - test_count
+    if source_count == 0:
+        return 1.0
+
     # return ratio of test files : src files capped at 1:1(covers potential issues and more files would be weird)
     return min(test_count/(len(file_path_data)-test_count), 1.0)
 
@@ -277,6 +348,9 @@ def ci_passing_check():
     """
     ci_runs_data = exec_get_all("""SELECT status
                                    FROM ci_pipelines""")
+
+    if not ci_runs_data:
+        return 1.0
 
     bad_runs = 0
     failure_statuses = {"failure", "failed", "error", "cancelled"} # some generic ci failure msgs
@@ -540,19 +614,141 @@ def ratio_check():
 
     return size_score / tracked_files
 
+
 def documentation_pipeline():
+    """
+    Documentation- this is one of the more obvious pillars. Docstrings are huge, they help significantly for clarifying
+     function purpose and inputs/outputs. Once again, one-two word comments are poor quality, favoring about 8+ish word
+     comments is probably the ideal target. We already cover commented out code in readability, and I consider that not
+     exactly a documentation thing either, thats a “dev disabling something” despite using the comment framework.
+     Additionally though, we can get funny with our code from DA1/2 and get some relevant data out of it about how much
+     comments actually cover relevant concepts.
+    :return: documentation score
+    """
     docstring_score = docstring_check()
     comment_score = comment_length_check()
     token_score = token_ratio_check()
 
+    final_score = docstring_score + comment_score + token_score
+    final_score /= 3
+    return final_score
+
 
 def docstring_check():
-    pass
+    """
+    Does a function have a docstring with it? Probably going to cheat to measure this and just search for the function
+    name in the comments and go through the list. We’ll trim that further to try and cut out some false positives by
+     expecting a (reasonably) longer comment of 10 additional words or more. Should cut out “goes to functionName”
+     or other short reminder comments.
+    :return: docstring presence score
+    """
+    functions = exec_get_all("""SELECT file_path, name FROM code_identifiers WHERE kind = 'function'""")
+
+    # if we get nothing
+    if not functions:
+        return 1.0
+
+    documented_count = 0
+    for function in functions:
+        file_path, fn_name = function
+
+        comment_min_length = len(fn_name) + 10
+
+        # find function name anywhere in the string. not the greatest
+        match = exec_get_one("""SELECT COUNT(*) FROM code_comments WHERE file_path = %s AND LOWER(comment_text) LIKE 
+                             %s AND LENGTH(comment_text) > %s""",
+                             (file_path, f'%{fn_name.lower()}%' , comment_min_length))
+
+        if match and match[0] > 0:
+            # any response is good enough
+            documented_count += 1
+
+    return documented_count / len(functions)
 
 
 def comment_length_check():
-    pass
+    """
+    Easy enough to check, short comments are useless,
+    longer is more useful. I believe docstrings are under this too so no penalty for being too wordy. Threshold at
+    the moment is 8 words for a 'good' comment.
+    """
+    comments = exec_get_all("""SELECT comment_text FROM code_comments""")
+
+    if not comments:
+        return 1.0
+
+    valid_comment_score = 0
+    word_threshold = 8
+    for comment in comments:
+        word_count = len(comment[0].split())
+
+        if word_count > word_threshold:
+            score = 1
+        elif word_count <= 1:
+            score = 0
+        else:
+            score = (word_count - 1) / (word_threshold - 1)
+
+    valid_comment_score += score
+
+    return valid_comment_score / len(comments)
 
 
 def token_ratio_check():
-    pass
+    """
+    In da1/2(forget which) we compute a list of relevant identifier tokens for function names or other name sources.
+    We can take this, and compare it to the actual comment text(after a bit of normalization). From here we can figure
+    out how many words in the comment are just names of other functions/vars/params in the file, and how many are
+    unique. The more that comments arent just reusing other things in the file, the more “useful” they are. This is
+    a bit rough and can have some false positives/negatives, but I feel like it’s a particularly interesting piece
+    of analysis.
+    :return: token ratio score
+    """
+
+    files = exec_get_all("""SELECT file_path FROM code_identifiers""")
+
+    if not files:
+        return 1.0
+
+    file_score = 0
+    scored_files = 0
+
+    for (file,) in files:
+
+        tokens = exec_get_all("""SELECT tokens FROM code_identifiers WHERE file_path = %s""", (file,))
+
+        if not tokens:
+            return 1.0
+
+        # split out of string based csv format into a set we can actually work on
+        identifier_tokens = set()
+        for (token_str,) in tokens:
+            for t in token_str.split(','):
+                identifier_tokens.add(t.strip())
+
+        comments = exec_get_all("""SELECT comment_text FROM code_comments WHERE file_path = %s""", (file,))
+
+        if not comments:
+            return 1.0
+
+        # da2 functionality to grab comment tokens
+        comment_tokens = extract_vocabulary(
+            [row[0] for row in comments],
+            stem=False
+        )
+
+        if not comment_tokens:
+            continue
+
+        scored_files += 1
+
+        # count words not shared in both comments or identifiers
+        unique_words = sum(1 for t in comment_tokens if t not in identifier_tokens)
+
+        ratio = unique_words / len(comment_tokens)
+        file_score += ratio
+
+    if scored_files == 0:
+        return 1.0
+
+    return file_score / scored_files

@@ -118,7 +118,8 @@ CREATE TABLE IF NOT EXISTS code_identifiers (
     id          SERIAL PRIMARY KEY,
     file_path   TEXT NOT NULL,
     name        TEXT NOT NULL,          -- raw identifier (e.g. "getUserData")
-    kind        TEXT NOT NULL           -- function | class | variable | parameter
+    kind        TEXT NOT NULL,          -- function | class | variable | parameter
+    tokens      TEXT
 );
 
 CREATE TABLE IF NOT EXISTS code_comments (
