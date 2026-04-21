@@ -596,7 +596,6 @@ def project_pipeline(args):
                     failed_repos[repo] = rerun_type
 
                 sample_pop = good_rows if rerun_type == "good" else bad_rows
-                additional_sample = rng.sample(sample_pop, 1)
 
                 valid_repos = [x for x in sample_pop if x[0] not in processed_repos]
 
