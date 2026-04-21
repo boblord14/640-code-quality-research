@@ -603,7 +603,9 @@ def project_pipeline(args):
                     # if we get through 30k repos id be surprised.
                     print("no valid repos left to sample from")
                 else:
-                    rows.append(rng.choice(valid_repos))
+                    new_repo = rng.choice(valid_repos)
+                    rows.append(new_repo)
+                    print(f"appending {new_repo[0]} to repo todo list as a {rerun_type} repo")
 
                 continue
 
