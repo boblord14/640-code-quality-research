@@ -552,7 +552,7 @@ def function_length_check():
     if not file_length_function_data:
         return 1.0
 
-    size_score = 0
+    size_score = 0.0
     tracked_files = 0
     for length_function in file_length_function_data:
         function, length = length_function
@@ -588,7 +588,7 @@ def ratio_check():
     if not file_length_function_data:
         return 1.0
 
-    size_score = 0
+    size_score = 0.0
     tracked_files = 0
     for length_function in file_length_function_data:
         function, length = length_function

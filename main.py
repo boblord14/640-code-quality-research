@@ -312,10 +312,13 @@ def _mine_code_artifacts(repo_path: str, file_limit: int = None) -> None:
 
     id_rows = []
     cm_rows = []
+    file_rows = []
 
     for unit in units:
         rel_path = unit.get('filename', '')
         unit_xml = ET.tostring(unit, encoding='unicode')
+
+        function_count = 0
 
         # DA1 - identifiers
         try:
@@ -324,6 +327,9 @@ def _mine_code_artifacts(repo_path: str, file_limit: int = None) -> None:
                 id_rows.append({"fp": rel_path, "name": row["name"], "kind": row["kind"],
                                 "tokens": ",".join(row["tokens"]).lower() if isinstance(row["tokens"], list) else row[
                                     "tokens"].lower()})
+
+                if row['kind'] == 'function':
+                    function_count += 1
         except Exception:
             pass
 
@@ -334,6 +340,15 @@ def _mine_code_artifacts(repo_path: str, file_limit: int = None) -> None:
                     cm_rows.append({"fp": rel_path, "ct": text})
         except Exception:
             pass
+
+        line_count = unit_xml.count("\n")  # number of lines for file, relevant to some project pieces
+
+        db_utils.exec_commit("""INSERT INTO file_data (file_path, file_line_count, function_count)
+                       VALUES (%(file_path)s, %(line_count)s, %(function_count)s) ON CONFLICT (file_path) DO
+        UPDATE SET
+            file_line_count = EXCLUDED.file_line_count,
+            function_count = EXCLUDED.function_count""",
+                    {"file_path": rel_path, "line_count": line_count, "function_count": function_count})
 
     # Batch insert
     db_utils.exec_many(
