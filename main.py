@@ -312,7 +312,6 @@ def _mine_code_artifacts(repo_path: str, file_limit: int = None) -> None:
 
     id_rows = []
     cm_rows = []
-    file_rows = []
 
     for unit in units:
         rel_path = unit.get('filename', '')
@@ -618,7 +617,7 @@ def project_pipeline(args):
                     # if we get through 30k repos id be surprised.
                     print("no valid repos left to sample from")
                 else:
-                    new_repo = rng.choice(valid_repos)
+                    new_repo = rng.choice(sorted(valid_repos))
                     rows.append(new_repo)
                     print(f"appending {new_repo[0]} to repo todo list as a {rerun_type} repo")
 
