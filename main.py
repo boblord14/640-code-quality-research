@@ -421,7 +421,8 @@ def mineCode(args):
         # I'm pretty sure the above bits aren't needed anymore because _mine_code_artifacts does it for me.
 
     except Exception as e:
-        print(f"Error: {e}", file=sys.stderr)
+        #print(f"Error: {e}", file=sys.stderr)
+        raise Exception("Git clone failed")
 
     finally:
         if tmp_repo_dir:
