@@ -434,11 +434,48 @@ FIELDNAMES = [
 SUPPORTED_LANGUAGES = {"C", "C++", "Java",
                        "C#"}  # windows version of srcml cant do python, this is all we can support rn
 
+def load_processed_repos(path):
+    """
+    Quick and dirty script that can open the csvs and will let us know which ones we've already processed
+    :param path: path to csv
+    :return: list of processed repo names
+    """
+    repos = set()
+    if os.path.exists(path):
+        with open(path, newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            if reader.fieldnames and "repo" in reader.fieldnames:
+                for row in reader:
+                    repos.add(row["repo"].strip())
+    return repos
+
+
+def load_failed_repos(path):
+    """
+    Quick and dirty script that can open the failed repo csv and will let us know which ones we've already processed
+    + what type they are
+    :param path: path to csv
+    :return: dict of failed repo names and types
+    """
+    repos = dict()
+    if os.path.exists(path):
+        with open(path, newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            if reader.fieldnames and "repo" in reader.fieldnames and "type" in reader.fieldnames:
+                for row in reader:
+                    repo = row["repo"].strip()
+                    type = row["type"].strip().lower()
+
+                    repos[repo] = type
+
+    return repos
+
 
 def project_pipeline(args):
     os.makedirs(args.output_dir, exist_ok=True)
     good_path = os.path.join(args.output_dir, "good_repo_results.csv")
     bad_path = os.path.join(args.output_dir, "bad_repo_results.csv")
+    failed_path = os.path.join(args.output_dir, "failed_repo_results.csv")
 
     rows = []
     with open(args.csv_path, newline="", encoding="utf-8") as reaper_file:
@@ -466,6 +503,11 @@ def project_pipeline(args):
                     flags.append(0)
             rows.append((repo, flags))
 
+    failed_repos = load_failed_repos(failed_path)
+    processed_repos = set()
+    processed_repos |= load_processed_repos(good_path)
+    processed_repos |= load_processed_repos(bad_path)
+
     # stratified sampling impl because i am not parsing 1048575 repos. github and my computer would kill me.
     good_rows = [(r, f) for r, f in rows if sum(f) >= 3]
     bad_rows = [(r, f) for r, f in rows if sum(f) < 3]
@@ -474,9 +516,12 @@ def project_pipeline(args):
     rng = random.Random(RAND_VALUE)
 
     # keep our percentages of good in total and bad in total consistent between the big one and our sample
-    SAMPLE_SIZE = 400 # 385 for statistical significance, 400 just to make sure we got room for some errors
+    SAMPLE_SIZE = 385 # 385 for statistical significance, 400 just to make sure we got room for some errors
     good_n = round(SAMPLE_SIZE * len(good_rows) / len(rows))
     bad_n = SAMPLE_SIZE - good_n
+
+    if len(processed_repos) > 0:
+        print(f"data already exists, resuming where we left off({len(processed_repos)}/{SAMPLE_SIZE}) repos)")
 
     # actually grab our counts
     real_good = rng.sample(good_rows, min(good_n, len(good_rows)))
@@ -486,18 +531,42 @@ def project_pipeline(args):
 
     print(f"parsing {len(rows)} repos")
 
+    good_exists = os.path.exists(good_path)
+    bad_exists = os.path.exists(bad_path)
+    failed_exists = os.path.exists(failed_path)
     with (
-        open(good_path, "w", newline="", encoding="utf-8") as good_csv,
-        open(bad_path, "w", newline="", encoding="utf-8") as bad_csv,
+        open(good_path, "a", newline="", encoding="utf-8") as good_csv,
+        open(bad_path, "a", newline="", encoding="utf-8") as bad_csv,
+        open(failed_path, "a", newline="", encoding="utf-8") as failed_csv,
     ):
         good_writer = csv.DictWriter(good_csv, fieldnames=FIELDNAMES)
         bad_writer = csv.DictWriter(bad_csv, fieldnames=FIELDNAMES)
-        good_writer.writeheader()
-        bad_writer.writeheader()
+        failed_writer = csv.DictWriter(failed_csv, fieldnames=["repo", "type"])
 
-        for idx, (repo, flags) in enumerate(rows, 1):
+        if not good_exists:
+            good_writer.writeheader()
+
+        if not bad_exists:
+            bad_writer.writeheader()
+
+        if not failed_exists:
+            failed_writer.writeheader()
+
+        # loop structure slightly different as we need to hot append
+        idx = 0
+        while rows:
+            repo, flags = rows.pop(0)
+            idx += 1
+
             print(f"analyzing repo {idx}/{len(rows)}: {repo}")
+            if repo in processed_repos:
+                print(f"repo {repo} already processed, skipping")
+                continue
             try:
+
+                if repo in failed_repos:
+                    raise Exception(f"repo {repo} already failed processing, skipping")
+
                 fake_args = argparse.Namespace(
                     token=args.token,
                     owner_repo=repo,
@@ -517,9 +586,27 @@ def project_pipeline(args):
             except Exception as e:
                 # if it's fried still toss it into the db so we know what didnt work right
                 print(f"error in {repo} caught, skipping further analysis")
-                scores = {k: float("nan") for k in FIELDNAMES
-                          if k not in ("repo", "flag_col1", "flag_col2",
-                                       "flag_col3", "flag_col4")}
+
+                rerun_type = "good" if sum(flags) >= 3 else "bad"
+
+                if repo not in failed_repos:
+                    row = {"repo": repo, "type": rerun_type}
+                    failed_writer.writerow(row)
+                    failed_csv.flush()
+                    failed_repos[repo] = rerun_type
+
+                sample_pop = good_rows if rerun_type == "good" else bad_rows
+                additional_sample = rng.sample(sample_pop, 1)
+
+                valid_repos = [x for x in sample_pop if x[0] not in processed_repos]
+
+                if not valid_repos:
+                    # if we get through 30k repos id be surprised.
+                    print("no valid repos left to sample from")
+                else:
+                    rows.append(rng.choice(valid_repos))
+
+                continue
 
             row = {"repo": repo, **scores,
                    "flag_col1": flags[0], "flag_col2": flags[1],
@@ -536,6 +623,8 @@ def project_pipeline(args):
             else:
                 bad_writer.writerow(row)
                 bad_csv.flush()
+
+            processed_repos.add(repo)
 
             print(f"repo {repo} mined and written")
 
