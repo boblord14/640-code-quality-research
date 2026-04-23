@@ -421,7 +421,7 @@ def mineCode(args):
         # I'm pretty sure the above bits aren't needed anymore because _mine_code_artifacts does it for me.
 
     except Exception as e:
-        #print(f"Error: {e}", file=sys.stderr)
+        print(f"Error: {e}", file=sys.stderr)
         raise Exception("Git clone failed")
 
     finally:
@@ -531,7 +531,7 @@ def project_pipeline(args):
     rng = random.Random(RAND_VALUE)
 
     # keep our percentages of good in total and bad in total consistent between the big one and our sample
-    SAMPLE_SIZE = 385 # 385 for statistical significance, 400 just to make sure we got room for some errors
+    SAMPLE_SIZE = 385  # 385 for statistical significance, 400 just to make sure we got room for some errors
     good_n = round(SAMPLE_SIZE * len(good_rows) / len(rows))
     bad_n = SAMPLE_SIZE - good_n
 
@@ -541,6 +541,14 @@ def project_pipeline(args):
     # actually grab our counts
     real_good = rng.sample(good_rows, min(good_n, len(good_rows)))
     real_bad = rng.sample(bad_rows, min(bad_n, len(bad_rows)))
+
+    # pool of new values to pull from for errors
+    good_reroll_pool = [item for item in good_rows if item not in real_good]
+    bad_reroll_pool = [item for item in bad_rows if item not in real_bad]
+
+    # do the randomization here so it's deterministic
+    rng.shuffle(good_reroll_pool)
+    rng.shuffle(bad_reroll_pool)
 
     rows = real_good + real_bad
 
@@ -610,15 +618,15 @@ def project_pipeline(args):
                     failed_csv.flush()
                     failed_repos[repo] = rerun_type
 
-                sample_pop = good_rows if rerun_type == "good" else bad_rows
+                if rerun_type == "good":
+                    new_repo = good_reroll_pool.pop(0)
+                else:
+                    new_repo = bad_reroll_pool.pop(0)
 
-                valid_repos = [x for x in sample_pop if x[0] not in processed_repos]
-
-                if not valid_repos:
+                if not good_reroll_pool and not bad_reroll_pool:
                     # if we get through 30k repos id be surprised.
                     print("no valid repos left to sample from")
                 else:
-                    new_repo = rng.choice(sorted(valid_repos))
                     rows.append(new_repo)
                     print(f"appending {new_repo[0]} to repo todo list as a {rerun_type} repo")
 
