@@ -203,7 +203,13 @@ def mine_history(repo_path: str = ".", max_commits: Optional[int] = None, record
         commits = list(repo.iter_commits("HEAD"))  # newest -> oldest
         commits.reverse()  # oldest -> newest
         count = 0
+        FILE_LIMIT = 2500
         for c in commits:
+            file_count = c.stats.total["files"]
+            if file_count > FILE_LIMIT:
+                print(
+                    f"Bad commit file entry, {file_count} files, which is greater than our cutoff of {FILE_LIMIT} files, killing insert")
+                raise ValueError("Too many files to process")
             cid = upsert_commit(c)
             insert_parents(cid, [p.hexsha for p in c.parents])
             insert_stats(cid, c)

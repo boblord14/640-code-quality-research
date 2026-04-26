@@ -388,6 +388,8 @@ def mineCode(args):
             n = git_miner.mine_history(repo_path, max_commits=args.max_commits)
             head = git_miner.extract_head_commit(repo_path)
             print(f"Mined {n} commits; HEAD {head.get('hash')} by {head.get('author_name')} at {head.get('timestamp')}")
+        except ValueError as e:
+            raise
         except Exception as e:  # shallow clones can raise here; don't let it
             print(f"Warning: {e}")  # block the step below
 
@@ -581,7 +583,7 @@ def project_pipeline(args):
             repo, flags = rows.pop(0)
             idx += 1
 
-            print(f"analyzing repo {idx}/{len(rows)}: {repo}")
+            print(f"analyzing repo {idx}/{SAMPLE_SIZE}: {repo}")
             if repo in processed_repos:
                 print(f"repo {repo} already processed, skipping")
                 continue
