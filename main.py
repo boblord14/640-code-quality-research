@@ -532,9 +532,9 @@ def project_pipeline(args):
     RAND_VALUE = 42
     rng = random.Random(RAND_VALUE)
 
-    # keep our percentages of good in total and bad in total consistent between the big one and our sample
-    SAMPLE_SIZE = 385  # 385 for statistical significance, 400 just to make sure we got room for some errors
-    good_n = round(SAMPLE_SIZE * len(good_rows) / len(rows))
+    # we want to test an equal number of good samples, and bad samples
+    SAMPLE_SIZE = 385  # 385 for statistical significance(95% +/- 5%)
+    good_n = round(SAMPLE_SIZE/2)
     bad_n = SAMPLE_SIZE - good_n
 
     if len(processed_repos) > 0:
