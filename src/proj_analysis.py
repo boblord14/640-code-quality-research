@@ -276,8 +276,12 @@ def commented_out_code_check():
             # didn't find anything
             continue
 
+    real_count = len(code_comment_data) - skip_count
+    if real_count == 0:
+        return 1.0
+
     # high severity here because this isn't an "oopsie" thing, we just shouldnt be doing this
-    return math.exp(-8 * (problem_count / (len(code_comment_data)- skip_count)))
+    return math.exp(-8 * (problem_count / real_count))
 
 
 def correctness_testability_pipeline():
@@ -352,7 +356,7 @@ def ci_passing_check():
                                    FROM ci_pipelines""")
 
     if not ci_runs_data:
-        return 1.0
+        return 0.0
 
     bad_runs = 0
     failure_statuses = {"failure", "failed", "error", "cancelled"} # some generic ci failure msgs

@@ -3,14 +3,18 @@ import csv
 import math
 import os
 import random
+import shutil
 import sys
+import tempfile
 
-from main import SUPPORTED_LANGUAGES, load_failed_repos, load_processed_repos, FIELDNAMES
+from git import Repo
+
+from main import SUPPORTED_LANGUAGES, load_failed_repos, load_processed_repos, FIELDNAMES, _mine_code_artifacts
 from src import git_miner, db_utils
 from src.db_utils import exec_sql_file
 from src.git_ingest import ingest_ci
 from src.git_ingest_helpers import collect_github_actions_runs
-from src.proj_analysis import ci_passing_check, ci_presence_check
+from src.proj_analysis import ci_passing_check, ci_presence_check, commented_out_code_check
 
 
 def recalc_scores(row):
@@ -19,14 +23,21 @@ def recalc_scores(row):
     ci_passing = float(row["ci_passing"])
     correctness = (test_file + ci_presence + ci_passing) / 3
 
+    name_length = float(row["name_length"])
+    case_mixing = float(row["case_mixing"])
+    poor_naming = float(row["poor_naming"])
+    commented_code = float(row["commented_out_code"])
+    readability = (name_length + case_mixing + poor_naming + commented_code) / 4
+
     final = (
-            float(row["readability_score"]) * 0.338 +
+            readability * 0.338 +
             float(row["structure_score"]) * 0.268 +
             float(row["documentation_score"]) * 0.156 +
             correctness * 0.126 +
             float(row["maintainability_score"]) * 0.111
     )
 
+    row["readability_score"] = readability
     row["correctness_test_score"] = correctness
     row["final_score"] = final
     return row
@@ -62,8 +73,8 @@ def project_pipeline(args):
         open(good_path, "a", newline="", encoding="utf-8") as good_csv,
         open(bad_path, "a", newline="", encoding="utf-8") as bad_csv,
     ):
-        good_writer = csv.DictWriter(good_csv, fieldnames=["repo", "ci_presence", "ci_passing"])
-        bad_writer = csv.DictWriter(bad_csv, fieldnames=["repo", "ci_presence", "ci_passing"])
+        good_writer = csv.DictWriter(good_csv, fieldnames=["repo", "ci_presence", "ci_passing", "commented_out_code"])
+        bad_writer = csv.DictWriter(bad_csv, fieldnames=["repo", "ci_presence", "ci_passing", "commented_out_code"])
 
         if not good_exists:
             good_writer.writeheader()
@@ -79,15 +90,39 @@ def project_pipeline(args):
             idx += 1
 
             print(f"analyzing repo {idx}/{SAMPLE_SIZE}: {repo}")
+            tmp_repo_dir = None
+
             try:
 
+                max_commits = args.max_commits
+                file_limit = args.file_limit
+                token = args.token
+                owner_repo = repo
+                # If given an owner/repo string and it's not a local path, clone it
+                if "/" in owner_repo and not os.path.isdir(owner_repo):
+                    tmp_repo_dir = tempfile.mkdtemp(prefix="gitminer_")
+                    if token:
+                        clone_url = f"https://{token}@github.com/{owner_repo}.git"
+                    else:
+                        clone_url = f"https://github.com/{owner_repo}.git"
+                    print(f"Cloning {owner_repo} into {tmp_repo_dir}...")
+                    Repo.clone_from(clone_url, tmp_repo_dir)
+                    repo_path = tmp_repo_dir
+
                 exec_sql_file("data/schema.sql")
+
+                print(f"Mining repository at {repo_path}...")
+
+                if tmp_repo_dir:  # dont blow up please
+                    _mine_code_artifacts(tmp_repo_dir, args.file_limit)
+
                 provider = "github"
 
                 ingest_ci(provider, repo, collect_github_actions_runs(repo, token = args.token))
 
                 ci_presence = ci_presence_check()
                 ci_passing = ci_passing_check()
+                commented_code = commented_out_code_check()
                 print(f"real presence score is {ci_presence}, real passing score is {str(ci_passing)}")
 
             except Exception as e:
@@ -96,7 +131,14 @@ def project_pipeline(args):
 
                 continue
 
-            row = {"repo": repo, "ci_presence": ci_presence, "ci_passing": ci_passing}
+            finally:
+                if tmp_repo_dir:
+                    try:
+                        shutil.rmtree(tmp_repo_dir)
+                    except Exception:
+                        pass
+
+            row = {"repo": repo, "ci_presence": ci_presence, "ci_passing": ci_passing, "commented_out_code": commented_code}
 
             # fix floating point math being obnoxious
             for k, v in row.items():
@@ -118,6 +160,7 @@ def project_pipeline(args):
             good_patch[repo] = {
                 "ci_presence": row["ci_presence"],
                 "ci_passing":  row["ci_passing"],
+                "commented_out_code": row["commented_out_code"],
             }
 
     with open(original_good_path, newline="", encoding="utf-8") as f:
@@ -131,6 +174,7 @@ def project_pipeline(args):
         if repo in good_patch:
             row["ci_presence"] = good_patch[repo]["ci_presence"]
             row["ci_passing"] = good_patch[repo]["ci_passing"]
+            row["commented_out_code"] = good_patch[repo]["commented_out_code"]
             row = recalc_scores(row)
 
         for k, v in row.items():
@@ -152,6 +196,7 @@ def project_pipeline(args):
             bad_patch[repo] = {
                 "ci_presence": row["ci_presence"],
                 "ci_passing":  row["ci_passing"],
+                "commented_out_code": row["commented_out_code"],
             }
 
     with open(original_bad_path, newline="", encoding="utf-8") as f:
@@ -165,6 +210,7 @@ def project_pipeline(args):
         if repo in bad_patch:
             row["ci_presence"] = bad_patch[repo]["ci_presence"]
             row["ci_passing"] = bad_patch[repo]["ci_passing"]
+            row["commented_out_code"] = bad_patch[repo]["commented_out_code"]
             row = recalc_scores(row)
 
         for k, v in row.items():
