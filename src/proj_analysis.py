@@ -254,6 +254,7 @@ def commented_out_code_check():
                                    FROM code_comments""")
 
     problem_count = 0
+    skip_count = 0
 
     if not code_comment_data:
         return 1.0
@@ -263,6 +264,7 @@ def commented_out_code_check():
 
         # false positive catcher, super short strings cant be determined with any degree of accuracy
         if len(commentText.strip()) < 15:
+            skip_count += 1
             continue
 
         try:
@@ -275,7 +277,7 @@ def commented_out_code_check():
             continue
 
     # high severity here because this isn't an "oopsie" thing, we just shouldnt be doing this
-    return math.exp(-8 * (problem_count / len(code_comment_data)))
+    return math.exp(-8 * (problem_count / (len(code_comment_data)- skip_count)))
 
 
 def correctness_testability_pipeline():
