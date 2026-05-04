@@ -433,7 +433,7 @@ def commit_naming_check():
     problem_count = 0
 
     for msg in commit_msg_dat:
-        name_size = len(msg[0])
+        name_size = len(msg[0].split())
 
         # quadratic style scoring, sweet spot for commit msg length, some punishments for too long or too short msgs
         # some messages can be a "partial problem" this way, but that's fine.
