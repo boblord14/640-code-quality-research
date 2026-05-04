@@ -70,7 +70,7 @@ def main():
     with (
         open(results_path, "a", newline="", encoding="utf-8") as results_csv,
     ):
-        fields = ["Category", "Engineered Mean", "Nonengineered Mean", "Engineered Median", "Nonengineered Median"]
+        fields = ["Category", "Engineered Mean", "Nonengineered Mean", "% change", "Engineered Median", "Nonengineered Median"]
         results_writer = csv.DictWriter(results_csv, fieldnames=fields)
 
         if not results_exists:
@@ -82,10 +82,15 @@ def main():
             bad_mean = statistics.mean(field_data_bad[field])
             bad_median = statistics.median(field_data_bad[field])
 
-            row = {fields[0]: field, fields[1]: good_mean, fields[2]: bad_mean, fields[3]: good_median, fields[4]: bad_median}
+            if bad_mean == 0.0:
+                percent_change = 100
+            else:
+                percent_change = ((good_mean - bad_mean) / bad_mean) * 100
+
+            row = {fields[0]: field, fields[1]: good_mean, fields[2]: bad_mean, fields[3]: percent_change, fields[4]: good_median, fields[5]: bad_median}
             results_writer.writerow(row)
 
-            print(f"Field: {field}, engineered mean: {good_mean}, engineered median: {good_median}, nonengineered mean: {bad_mean}, nonengineered median: {bad_median}")
+            print(f"Field: {field}, engineered mean: {good_mean}, engineered median: {good_median}, percent change: {percent_change}, nonengineered mean: {bad_mean}, nonengineered median: {bad_median}")
 
 
 if __name__ == "__main__":
