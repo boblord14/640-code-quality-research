@@ -614,7 +614,7 @@ def project_pipeline(args):
                     owner_repo=repo,
                     max_commits=args.max_commits,
                     file_limit=args.file_limit,
-                    ingest=False,
+                    ingest=True,
                 )
                 mineCode(fake_args)
 
