@@ -88,8 +88,5 @@ def main():
             print(f"Field: {field}, engineered mean: {good_mean}, engineered median: {good_median}, nonengineered mean: {bad_mean}, nonengineered median: {bad_median}")
 
 
-
-
-
 if __name__ == "__main__":
     main()
